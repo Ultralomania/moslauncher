@@ -3,6 +3,8 @@ package com.mos.launcher.ui
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,7 +96,10 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
             delay(500)
         }
     }
-    BackHandler(enabled = pager.currentPage != 0) { go(0) }
+    // With gesture navigation, a swipe that starts at the screen edge is Android's Back gesture.
+    // Back used to jump to Home, so an edge swipe from Focus toward Apps landed on Home instead.
+    // Back now does nothing here; the Home button still returns to the Home panel.
+    BackHandler(enabled = true) {}
 
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Bg, primary = accent())) {
         Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().displayCutoutPadding().imePadding()) {
@@ -127,6 +132,9 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
                     }
                 }
             }
+            // Keep the middle of both side edges for paging, not for the Back gesture (Android 10+).
+            Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(200.dp).systemGestureExclusion())
+            Box(Modifier.align(Alignment.CenterEnd).width(28.dp).height(200.dp).systemGestureExclusion())
             val t = ui.toast
             if (t != null && ui.toastUntil > ui.now) {
                 Box(

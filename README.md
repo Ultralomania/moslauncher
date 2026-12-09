@@ -6,12 +6,13 @@ Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
 ## Panels (swipe, or tap the bottom tiles)
 
 - **Home**: clock and date (tap opens your Clock app, long-press for launcher settings), next calendar event,
-  Pomodoro tile, the most urgent task with its deadline, and pinned apps as icon-only tiles.
+  Pomodoro tile, today's tasks as a checklist (tap to check off), and pinned apps as icon-only tiles.
 - **Focus**: Pomodoro (a timer only, it locks nothing) with adjustable sessions: presets 25×4, 40×2,
   50×2, 90×1, or your own focus/break lengths and rounds. It logs focused time per day and shows today,
   this week, a daily goal, your streak of days that met the goal, and a Monday-to-Sunday bar chart.
   Then tasks in a folder tree
-  (e.g. Logical Programming / Prolog / task) with deadlines, and a 5-day agenda from the phone's calendar.
+  (e.g. Logical Programming / Prolog / task) with deadlines: your backlog for the month. Tap "+ Today"
+  on a task to pick it for today; unfinished picks carry over to the next day. and a 5-day agenda from the phone's calendar.
 - **Apps**: search, then your categories as tile groups. Tap a category name to rename it or set its
   scheduled lock. Long-press an app to pin it to Home, move it to another category, or hide it. Hidden apps only show up in search (long-press one there to unhide it), and they still follow their category's lock.
 
@@ -20,6 +21,9 @@ The status bar is hidden; swipe down from the top edge to see it and your notifi
 A locked app's tile dims and shows that app's own countdown. Opening it shows the unlock screen:
 wait 15 seconds, then type "I am choosing to break my focus" to open it for 5 minutes.
 While a category is locked, its schedule can't be changed and its apps can't be moved out.
+
+Back does nothing in the launcher: with gesture navigation an edge swipe is Back, and it used to
+throw you to Home mid-swipe. The Home button returns to the Home panel.
 
 ## Build
 

@@ -29,6 +29,10 @@ data class TaskNode(
     val done: Boolean = false,
     val due: Long? = null,
     val kids: List<TaskNode> = emptyList(),
+    /** Epoch day the task was picked for ("do it today"). Unfinished picks carry over to the next day. */
+    val plan: Long? = null,
+    /** Epoch day it was checked off. */
+    val doneDay: Long? = null,
 )
 
 val DAY_SHORT = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -297,6 +301,7 @@ object Store {
     private fun taskJson(t: TaskNode): JSONObject = JSONObject().apply {
         put("id", t.id); put("name", t.name); put("folder", t.folder); put("open", t.open)
         put("done", t.done); if (t.due != null) put("due", t.due)
+        if (t.plan != null) put("plan", t.plan); if (t.doneDay != null) put("doneDay", t.doneDay)
         if (t.folder) put("kids", JSONArray(t.kids.map(::taskJson)))
     }
 
@@ -305,6 +310,8 @@ object Store {
         open = o.optBoolean("open", true), done = o.optBoolean("done", false),
         due = if (o.has("due")) o.getLong("due") else null,
         kids = o.optJSONArray("kids")?.objs()?.map(::taskFrom) ?: emptyList(),
+        plan = if (o.has("plan")) o.getLong("plan") else null,
+        doneDay = if (o.has("doneDay")) o.getLong("doneDay") else null,
     )
 
     private fun catJson(c: Category) = JSONObject().apply {
@@ -439,6 +446,28 @@ object Tasks {
     /** Every unfinished task with the name of the folder it sits in. */
     fun pending(nodes: List<TaskNode>, parent: String = ""): List<Pair<String, TaskNode>> =
         nodes.flatMap { if (it.folder) pending(it.kids, it.name) else if (!it.done) listOf(parent to it) else emptyList() }
+
+    private fun today() = LocalDate.now().toEpochDay()
+
+    fun isPlanned(t: TaskNode, today: Long = today()) = !t.folder && t.plan != null && t.plan <= today
+
+    /** Today's picks: unfinished ones (soonest deadline first), then the ones finished today. */
+    fun todayList(): List<Pair<String, TaskNode>> {
+        val today = today()
+        fun walk(nodes: List<TaskNode>, parent: String): List<Pair<String, TaskNode>> = nodes.flatMap {
+            if (it.folder) walk(it.kids, it.name)
+            else if (isPlanned(it, today) && (!it.done || it.doneDay == today)) listOf(parent to it) else emptyList()
+        }
+        return walk(Store.tasks, "").sortedWith(compareBy({ it.second.done }, { it.second.due ?: Long.MAX_VALUE }))
+    }
+
+    fun toggleDone(id: Long) = Store.putTasks(map(Store.tasks, id) {
+        if (it.done) it.copy(done = false, doneDay = null) else it.copy(done = true, doneDay = today())
+    })
+
+    fun togglePlan(id: Long) = Store.putTasks(map(Store.tasks, id) {
+        it.copy(plan = if (isPlanned(it)) null else today())
+    })
 
     fun mostUrgent(): Pair<String, TaskNode>? =
         pending(Store.tasks).sortedBy { it.second.due ?: Long.MAX_VALUE }.firstOrNull()

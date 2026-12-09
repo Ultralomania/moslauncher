@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -65,20 +67,8 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
             PomodoroTile(now, Modifier.weight(1f).height(172.dp))
         }
 
-        // Most urgent task, with its deadline.
-        val urgent = Tasks.mostUrgent()
-        val left = Tasks.pending(Store.tasks).size
-        Tile(Modifier.fillMaxWidth().height(92.dp), onClick = goFocus) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Lbl("Tasks · $left left")
-                val due = urgent?.second?.due
-                if (due != null) Lbl("Due " + dueLabel(due, LocalDate.now().toEpochDay()).lowercase(), accent())
-            }
-            Txt(
-                urgent?.let { (folder, task) -> if (folder.isEmpty()) task.name else "$folder · ${task.name}" } ?: "All done for today",
-                17.sp, weight = FontWeight.Medium, lines = 1,
-            )
-        }
+        // Today's tasks, picked from the backlog in Focus. Tap to check one off.
+        TodayTile(goFocus)
 
         // App tiles: icons only, no text. Locked apps dim and show their own countdown.
         val apps = Store.home.filter { p -> p !in Store.hidden && ui.apps.any { it.pkg == p } }
@@ -171,5 +161,47 @@ fun dueLabel(due: Long, today: Long): String {
         diff == 1L -> "Tomorrow"
         diff < 7 -> d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " " + d.dayOfMonth
         else -> "${d.dayOfMonth} " + d.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+    }
+}
+
+@Composable
+private fun TodayTile(goFocus: () -> Unit) {
+    val list = Tasks.todayList()
+    val today = LocalDate.now().toEpochDay()
+    val left = list.count { !it.second.done }
+    Tile(Modifier.fillMaxWidth(), onClick = goFocus, arrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Lbl(if (list.isEmpty()) "Today" else "Today · $left left")
+            if (list.isNotEmpty()) Lbl("${list.size - left} of ${list.size} done", if (left == 0) accent() else Muted)
+        }
+        if (list.isEmpty()) {
+            val urgent = Tasks.mostUrgent()
+            Txt("Pick today's tasks in Focus.", 15.sp, weight = FontWeight.Medium)
+            if (urgent != null) {
+                val due = urgent.second.due
+                Txt("Most urgent: ${urgent.second.name}" + (due?.let { " · " + dueLabel(it, today).lowercase() } ?: ""), 12.sp, Muted, lines = 1)
+            }
+        }
+        list.forEach { (folder, t) ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 36.dp).press({ Tasks.toggleDone(t.id) }),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(18.dp).clip(Shape)
+                        .background(if (t.done) Color.White else Color.Transparent)
+                        .border(1.5.dp, if (t.done) Color.White else Color(0xFF5A5A5A), Shape),
+                    contentAlignment = Alignment.Center,
+                ) { if (t.done) Ico(P.CHECK, 12.dp, Color.Black, 3f) }
+                Column(Modifier.weight(1f)) {
+                    Txt(t.name, 15.sp, if (t.done) Muted else Color.White, FontWeight.Medium, lines = 1, strike = t.done)
+                    if (folder.isNotEmpty()) Txt(folder, 11.sp, Muted, lines = 1)
+                }
+                t.due?.let { due ->
+                    if (!t.done) Txt("Due " + dueLabel(due, today).lowercase(), 11.sp, if (due <= today) accent() else Muted, num = true, lines = 1)
+                }
+            }
+        }
     }
 }

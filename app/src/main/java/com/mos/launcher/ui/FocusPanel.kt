@@ -168,7 +168,7 @@ private fun TaskRows(
         } else {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                    .press({ Store.putTasks(Tasks.map(Store.tasks, n.id) { it.copy(done = !it.done) }) }, { onLong(n) })
+                    .press({ Tasks.toggleDone(n.id) }, { onLong(n) })
                     .padding(start = indent + 2.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +181,19 @@ private fun TaskRows(
                 ) { if (n.done) Ico(P.CHECK, 12.dp, Color.Black, 3f) }
                 Txt(n.name, 14.sp, if (n.done) Muted else Color.White, modifier = Modifier.weight(1f), strike = n.done)
                 n.due?.let { due ->
-                    Txt(dueLabel(due, today), 11.sp, if (!n.done && due <= today) accent() else Muted, num = true)
+                    Txt("Due " + dueLabel(due, today).lowercase(), 11.sp, if (!n.done && due <= today) accent() else Muted, num = true, lines = 1)
+                }
+                // Pick for today: it then shows on the Home screen.
+                if (!n.done) {
+                    val on = Tasks.isPlanned(n, today)
+                    Box(
+                        Modifier.height(28.dp).clip(Shape)
+                            .background(if (on) accent() else Color.Transparent)
+                            .border(1.dp, if (on) accent() else Edge, Shape)
+                            .press({ Tasks.togglePlan(n.id) })
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Txt(if (on) "Today" else "+ Today", 11.sp, if (on) Color.Black else Muted, FontWeight.SemiBold, lines = 1) }
                 }
             }
         }
