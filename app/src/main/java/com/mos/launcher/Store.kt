@@ -82,6 +82,15 @@ data class Pomo(
     val running: Boolean = false,
     val endsAt: Long = 0,
     val left: Int = FOCUS_SEC,
+    /** When the current running focus stretch began (0 when not running). */
+    val segStart: Long = 0,
+)
+
+/** How sessions are set up, plus the daily focus goal, all in minutes. */
+data class PomoCfg(val focusMin: Int = 25, val breakMin: Int = 5, val rounds: Int = 4, val goalMin: Int = 120)
+
+val PRESETS = listOf(
+    PomoCfg(25, 5, 4), PomoCfg(40, 10, 2), PomoCfg(50, 10, 2), PomoCfg(90, 15, 1),
 )
 
 const val FOCUS_SEC = 25 * 60
@@ -108,7 +117,30 @@ object Store {
     var mono by mutableStateOf(true); private set
     var unlocks by mutableStateOf(mapOf<String, Long>()); private set
     var pomo by mutableStateOf(Pomo()); private set
+    var cfg by mutableStateOf(PomoCfg()); private set
+    /** Focused seconds per day, keyed by epoch day. */
+    var focusLog by mutableStateOf(mapOf<Long, Int>()); private set
     private var nextId = 1L
+
+    fun putCfg(c: PomoCfg) { cfg = c; save() }
+
+    /** Credits focused time from [start] to [end], split at midnight. */
+    fun addFocus(start: Long, end: Long) {
+        if (end <= start) return
+        val zone = ZoneId.systemDefault()
+        val log = focusLog.toMutableMap()
+        var s = start
+        while (s < end) {
+            val day = Instant.ofEpochMilli(s).atZone(zone).toLocalDate()
+            val e = minOf(end, day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+            log[day.toEpochDay()] = (log[day.toEpochDay()] ?: 0) + ((e - s) / 1000).toInt()
+            s = e
+        }
+        // Keep a year of history.
+        val cutoff = LocalDate.now().toEpochDay() - 366
+        focusLog = log.filterKeys { it >= cutoff }
+        save()
+    }
 
     fun init(ctx: Context) {
         if (prefs != null) return
@@ -214,8 +246,12 @@ object Store {
             .putString("unlocks", JSONObject(unlocks.mapValues { it.value }).toString())
             .putString("pomo", JSONObject().apply {
                 put("phase", pomo.phase); put("round", pomo.round); put("running", pomo.running)
-                put("endsAt", pomo.endsAt); put("left", pomo.left)
+                put("endsAt", pomo.endsAt); put("left", pomo.left); put("segStart", pomo.segStart)
             }.toString())
+            .putString("cfg", JSONObject().apply {
+                put("focus", cfg.focusMin); put("break", cfg.breakMin); put("rounds", cfg.rounds); put("goal", cfg.goalMin)
+            }.toString())
+            .putString("log", JSONObject(focusLog.mapKeys { it.key.toString() }).toString())
             .putLong("nextId", nextId)
             .apply()
     }
@@ -235,8 +271,14 @@ object Store {
             JSONObject(p.getString("pomo", "{}")!!).let { o ->
                 pomo = Pomo(
                     o.optString("phase", "focus"), o.optInt("round", 1), o.optBoolean("running", false),
-                    o.optLong("endsAt", 0), o.optInt("left", FOCUS_SEC),
+                    o.optLong("endsAt", 0), o.optInt("left", FOCUS_SEC), o.optLong("segStart", 0),
                 )
+            }
+            JSONObject(p.getString("cfg", "{}")!!).let { o ->
+                cfg = PomoCfg(o.optInt("focus", 25), o.optInt("break", 5), o.optInt("rounds", 4), o.optInt("goal", 120))
+            }
+            focusLog = JSONObject(p.getString("log", "{}")!!).let { o ->
+                o.keys().asSequence().associate { it.toLong() to o.getInt(it) }
             }
         }
     }
@@ -268,37 +310,90 @@ object Store {
     )
 }
 
-/** 25/5 Pomodoro. A timer only: it locks nothing. */
+/** Pomodoro with adjustable sessions. A timer only: it locks nothing. Logs focused time per day. */
 object Pomodoro {
-    fun length(phase: String) = if (phase == "focus") FOCUS_SEC else BREAK_SEC
+    fun length(phase: String) = (if (phase == "focus") Store.cfg.focusMin else Store.cfg.breakMin) * 60
 
     fun remaining(p: Pomo, now: Long): Int =
         if (p.running) maxOf(0, ((p.endsAt - now + 999) / 1000).toInt()) else p.left
 
-    fun toggle(now: Long) {
-        val p = Store.pomo
-        Store.putPomo(
-            if (p.running) p.copy(running = false, left = remaining(p, now))
-            else p.copy(running = true, endsAt = now + p.left * 1000L)
-        )
+    /** Saves the running focus stretch up to [until]. */
+    private fun credit(p: Pomo, until: Long) {
+        if (p.running && p.phase == "focus" && p.segStart > 0) Store.addFocus(p.segStart, minOf(until, p.endsAt))
     }
 
-    fun reset() = Store.putPomo(Store.pomo.copy(running = false, left = length(Store.pomo.phase)))
+    fun toggle(now: Long) {
+        val p = Store.pomo
+        if (p.running) {
+            credit(p, now)
+            Store.putPomo(p.copy(running = false, left = remaining(p, now), segStart = 0))
+        } else {
+            Store.putPomo(p.copy(running = true, endsAt = now + p.left * 1000L, segStart = now))
+        }
+    }
 
-    fun skip() = Store.putPomo(next(Store.pomo))
+    fun reset(now: Long) {
+        val p = Store.pomo
+        credit(p, now)
+        Store.putPomo(p.copy(running = false, left = length(p.phase), segStart = 0))
+    }
+
+    fun skip(now: Long) {
+        val p = Store.pomo
+        credit(p, now)
+        Store.putPomo(next(p))
+    }
+
+    /** New session setup. Takes effect now if the timer is stopped, else from the next phase. */
+    fun apply(c: PomoCfg) {
+        Store.putCfg(c)
+        val p = Store.pomo
+        val round = p.round.coerceAtMost(c.rounds)
+        Store.putPomo(if (p.running) p.copy(round = round) else p.copy(round = round, left = length(p.phase)))
+    }
 
     private fun next(p: Pomo): Pomo {
         val phase = if (p.phase == "focus") "break" else "focus"
-        val round = if (p.phase == "break") (p.round % 4) + 1 else p.round
-        return Pomo(phase, round, false, 0, length(phase))
+        val round = if (p.phase == "break") (p.round % Store.cfg.rounds) + 1 else p.round
+        return Pomo(phase, round, false, 0, length(phase), 0)
     }
 
     /** Advances the phase when it ran out. Returns a message to show, or null. */
     fun tick(now: Long): String? {
         val p = Store.pomo
         if (!p.running || now < p.endsAt) return null
+        credit(p, p.endsAt)
         Store.putPomo(next(p))
-        return if (p.phase == "focus") "Focus round done. Take a 5 minute break." else "Break over. Back to it."
+        return if (p.phase == "focus") "Focus round done. Take a ${Store.cfg.breakMin} minute break." else "Break over. Back to it."
+    }
+
+    // ---------- stats ----------
+
+    private fun today() = LocalDate.now().toEpochDay()
+
+    /** Focused seconds on [day], counting the stretch that is running now. */
+    fun daySec(day: Long, now: Long): Int {
+        val p = Store.pomo
+        val live = if (p.running && p.phase == "focus" && p.segStart > 0 && day == today())
+            ((minOf(now, p.endsAt) - maxOf(p.segStart, LocalDate.ofEpochDay(day).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())) / 1000).toInt().coerceAtLeast(0)
+        else 0
+        return (Store.focusLog[day] ?: 0) + live
+    }
+
+    /** Monday of this week (epoch day). */
+    fun weekStart(): Long = LocalDate.now().let { it.minusDays((it.dayOfWeek.value - 1).toLong()) }.toEpochDay()
+
+    fun weekSec(now: Long): Int = (weekStart()..today()).sumOf { daySec(it, now) }
+
+    /** Days in a row the goal was met. Today counts once it is met; until then the streak runs to yesterday. */
+    fun streak(now: Long): Int {
+        val goal = Store.cfg.goalMin * 60
+        if (goal <= 0) return 0
+        var d = today()
+        if (daySec(d, now) < goal) d -= 1
+        var n = 0
+        while (daySec(d, now) >= goal) { n++; d-- }
+        return n
     }
 }
 

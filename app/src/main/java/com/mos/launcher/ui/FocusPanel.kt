@@ -63,31 +63,6 @@ fun FocusPanel(ui: Ui) {
     }
 }
 
-@Composable
-private fun PomodoroCard(now: Long) {
-    val p = Store.pomo
-    val rem = Pomodoro.remaining(p, now)
-    val len = Pomodoro.length(p.phase)
-    Tile(Modifier.fillMaxWidth(), pad = 16.dp, arrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Lbl("Pomodoro")
-            Lbl((if (p.phase == "focus") "Focus" else "Break") + " · round ${p.round} of 4")
-        }
-        Txt(fmt(rem.toLong()), 84.sp, weight = FontWeight.Medium, num = true, spacing = (-3).sp, lineHeight = 80.sp, lines = 1)
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(Shape).background(Raised)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(1f - rem.toFloat() / len).background(accent()))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            Btn(
-                if (p.running) "Pause" else if (rem < len) "Resume" else "Start",
-                Modifier.weight(1f), bg = accent(), fg = Color.Black, weight = FontWeight.SemiBold,
-            ) { Pomodoro.toggle(System.currentTimeMillis()) }
-            Btn("Reset", Modifier.weight(1f)) { Pomodoro.reset() }
-            Btn("Skip", Modifier.weight(1f)) { Pomodoro.skip() }
-        }
-    }
-}
-
 private val DUE_OPTS = listOf("None" to null, "Today" to 0L, "Tmrw" to 1L, "+3 days" to 3L, "+1 week" to 7L)
 
 @Composable

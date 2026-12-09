@@ -7,7 +7,10 @@ Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
 
 - **Home**: clock and date (tap for alarms, long-press for launcher settings), next calendar event,
   Pomodoro tile, the most urgent task with its deadline, and pinned apps as icon-only tiles.
-- **Focus**: 25/5 Pomodoro (a timer only, it locks nothing), tasks in a folder tree
+- **Focus**: Pomodoro (a timer only, it locks nothing) with adjustable sessions: presets 25×4, 40×2,
+  50×2, 90×1, or your own focus/break lengths and rounds. It logs focused time per day and shows today,
+  this week, a daily goal, your streak of days that met the goal, and a Monday-to-Sunday bar chart.
+  Then tasks in a folder tree
   (e.g. Logical Programming / Prolog / task) with deadlines, and a 5-day agenda from the phone's calendar.
 - **Apps**: search, then your categories as tile groups. Tap a category name to rename it or set its
   scheduled lock. Long-press an app to pin it to Home or move it to another category.

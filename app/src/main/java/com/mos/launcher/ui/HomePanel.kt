@@ -150,10 +150,14 @@ private fun PomodoroTile(now: Long, modifier: Modifier) {
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Lbl("Pomodoro · " + if (p.phase == "focus") "Focus" else "Break")
             Txt(fmt(rem.toLong()), 46.sp, weight = FontWeight.Medium, num = true, spacing = (-1.4).sp, lineHeight = 46.sp)
-            Txt(if (p.running) "Running · tap to pause" else if (rem < len) "Paused · tap to resume" else "Tap to start", 12.sp, Muted)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val todaySec = Pomodoro.daySec(LocalDate.now().toEpochDay(), now)
+                Txt("Today ${dur(todaySec)} of ${dur(Store.cfg.goalMin * 60)}", 12.sp, if (todaySec >= Store.cfg.goalMin * 60) accent() else Color.White, num = true, lines = 1)
+                Txt(if (p.running) "Running · tap to pause" else if (rem < len) "Paused · tap to resume" else "Tap to start", 12.sp, Muted, lines = 1)
+            }
         }
         Box(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth(1f - rem.toFloat() / len).height(3.dp).background(accent())
+            Modifier.align(Alignment.BottomStart).fillMaxWidth((1f - rem.toFloat() / len).coerceIn(0f, 1f)).height(3.dp).background(accent())
         )
     }
 }
