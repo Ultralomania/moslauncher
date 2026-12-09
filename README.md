@@ -13,7 +13,7 @@ Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
   Then tasks in a folder tree
   (e.g. Logical Programming / Prolog / task) with deadlines, and a 5-day agenda from the phone's calendar.
 - **Apps**: search, then your categories as tile groups. Tap a category name to rename it or set its
-  scheduled lock. Long-press an app to pin it to Home or move it to another category.
+  scheduled lock. Long-press an app to pin it to Home, move it to another category, or hide it. Hidden apps only show up in search (long-press one there to unhide it), and they still follow their category's lock.
 
 The status bar is hidden; swipe down from the top edge to see it and your notifications (toggle in settings).
 

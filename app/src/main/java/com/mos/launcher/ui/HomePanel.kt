@@ -81,7 +81,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         }
 
         // App tiles: icons only, no text. Locked apps dim and show their own countdown.
-        val apps = Store.home.filter { p -> ui.apps.any { it.pkg == p } }
+        val apps = Store.home.filter { p -> p !in Store.hidden && ui.apps.any { it.pkg == p } }
         if (apps.isEmpty()) {
             Tile(Modifier.fillMaxWidth().height(80.dp), arrangement = Arrangement.Center) {
                 Txt("Long-press an app in Apps to pin it here.", 13.sp, Muted)

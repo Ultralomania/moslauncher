@@ -73,6 +73,10 @@ fun AppActionsSheet(ui: Ui, pkg: String, onDismiss: () -> Unit) {
                 }
             }
         }
+        Btn(
+            if (pkg in Store.hidden) "Unhide" else "Hide (only shows in search)",
+            Modifier.fillMaxWidth(),
+        ) { Store.toggleHidden(pkg); onDismiss() }
         Btn("App info", Modifier.fillMaxWidth(), bg = Bg) { Sys.openAppInfo(ctx, pkg); onDismiss() }
     }
 }

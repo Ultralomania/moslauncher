@@ -116,6 +116,8 @@ object Store {
     var accent by mutableLongStateOf(ACCENTS[0]); private set
     var mono by mutableStateOf(true); private set
     var hideStatus by mutableStateOf(true); private set
+    /** Apps left out of Home and the Apps list; they still show up in search. */
+    var hidden by mutableStateOf(setOf<String>()); private set
     var unlocks by mutableStateOf(mapOf<String, Long>()); private set
     var pomo by mutableStateOf(Pomo()); private set
     var cfg by mutableStateOf(PomoCfg()); private set
@@ -180,6 +182,7 @@ object Store {
     fun putAccent(a: Long) { accent = a; save() }
     fun putMono(m: Boolean) { mono = m; save() }
     fun putHideStatus(h: Boolean) { hideStatus = h; save() }
+    fun toggleHidden(pkg: String) { hidden = if (pkg in hidden) hidden - pkg else hidden + pkg; save() }
     fun putPomo(p: Pomo) { pomo = p; save() }
 
     fun togglePin(pkg: String) = putHome(if (pkg in home) home - pkg else home + pkg)
@@ -246,6 +249,7 @@ object Store {
             .putLong("accent", accent)
             .putBoolean("mono", mono)
             .putBoolean("hideStatus", hideStatus)
+            .putString("hidden", JSONArray(hidden.toList()).toString())
             .putString("unlocks", JSONObject(unlocks.mapValues { it.value }).toString())
             .putString("pomo", JSONObject().apply {
                 put("phase", pomo.phase); put("round", pomo.round); put("running", pomo.running)
@@ -269,6 +273,7 @@ object Store {
             accent = p.getLong("accent", ACCENTS[0])
             mono = p.getBoolean("mono", true)
             hideStatus = p.getBoolean("hideStatus", true)
+            hidden = JSONArray(p.getString("hidden", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
             unlocks = JSONObject(p.getString("unlocks", "{}")!!).let { o ->
                 o.keys().asSequence().associateWith { o.getLong(it) }
             }

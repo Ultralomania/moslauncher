@@ -39,7 +39,8 @@ fun AppsPanel(ui: Ui) {
     val now = ui.now
 
     val q = query.trim().lowercase()
-    val shown = ui.apps.filter { q.isEmpty() || it.label.lowercase().contains(q) }
+    // Hidden apps only appear when you search for them.
+    val shown = ui.apps.filter { if (q.isEmpty()) it.pkg !in Store.hidden else it.label.lowercase().contains(q) }
     val byPkg = shown.associateBy { it.pkg }
     val assigned = Store.categories.flatMap { it.packages }.toSet()
     val groups: List<Pair<Category?, List<AppInfo>>> =
