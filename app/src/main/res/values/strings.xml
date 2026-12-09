@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">MOS</string>
+    <string name="blocker_label">MOS app locks</string>
+    <string name="blocker_desc">Lets MOS see which app is in front, so it can cover apps from a locked category with the unlock screen. MOS reads no screen content.</string>
+</resources>

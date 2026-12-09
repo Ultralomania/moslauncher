@@ -1,0 +1,50 @@
+# MOS launcher
+
+A minimalist Android home screen: pure black, a 4-column tile grid, one accent colour.
+Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
+
+## Panels (swipe, or tap the bottom tiles)
+
+- **Home**: clock and date (tap for alarms, long-press for launcher settings), next calendar event,
+  Pomodoro tile, the most urgent task with its deadline, and pinned apps as icon-only tiles.
+- **Focus**: 25/5 Pomodoro (a timer only, it locks nothing), tasks in a folder tree
+  (e.g. Logical Programming / Prolog / task) with deadlines, and a 5-day agenda from the phone's calendar.
+- **Apps**: search, then your categories as tile groups. Tap a category name to rename it or set its
+  scheduled lock. Long-press an app to pin it to Home or move it to another category.
+
+A locked app's tile dims and shows that app's own countdown. Opening it shows the unlock screen:
+wait 15 seconds, then type "I am choosing to break my focus" to open it for 5 minutes.
+While a category is locked, its schedule can't be changed and its apps can't be moved out.
+
+## Build
+
+```bash
+export JAVA_HOME=/opt/android-studio/jbr
+./gradlew assembleRelease
+```
+
+The APK lands in `app/build/outputs/apk/release/app-release.apk` (signed with the debug key so it installs directly).
+
+## Install on a phone
+
+1. On the phone: Settings › About phone › tap **Build number** 7 times, then Settings › System ›
+   Developer options › turn on **USB debugging**.
+2. Plug the phone in, accept the "Allow USB debugging" prompt, then:
+   ```bash
+   ~/Android/Sdk/platform-tools/adb install -r app/build/outputs/apk/release/app-release.apk
+   ```
+   (Without a cable: copy the APK to the phone and open it; allow "Install unknown apps" for your file manager.)
+3. Press Home and pick **MOS**, then **Always**. Or long-press the clock › Permissions › Default home app.
+4. Long-press the clock tile and turn on the rest:
+   - **App locks (accessibility)**: Settings › Accessibility › MOS app locks › on. On Android 13+ a sideloaded
+     app first needs Settings › Apps › MOS › ⋮ › **Allow restricted settings**.
+   - **Usage access**: lets MOS catch an app that was already open when its lock started.
+   - **Calendar**: for the agenda and the next-event tile.
+
+## Code map
+
+- `Store.kt`: tasks, categories, schedules, Pomodoro and unlocks; saved in SharedPreferences.
+- `System.kt`: app list, icons, launching, calendar (CalendarProvider), UsageStats, permission checks.
+- `BlockerService.kt`: accessibility service plus a 2-second UsageStats poll; covers locked apps.
+- `BlockActivity.kt`: the unlock screen.
+- `ui/`: the three panels, sheets and the shared tile kit.

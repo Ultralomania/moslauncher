@@ -1,0 +1,159 @@
+package com.mos.launcher
+
+import android.Manifest
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Process
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.provider.CalendarContract
+import android.provider.Settings
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+
+data class AppInfo(val pkg: String, val label: String, val cat: Int)
+
+data class Ev(val title: String, val begin: Long, val end: Long, val allDay: Boolean, val location: String)
+
+/** Everything that talks to Android: apps, icons, launching, calendar, permissions. */
+object Sys {
+    fun loadApps(ctx: Context): List<AppInfo> {
+        val pm = ctx.packageManager
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(i, 0)
+            .map { AppInfo(it.activityInfo.packageName, it.loadLabel(pm).toString(), it.activityInfo.applicationInfo.category) }
+            .filter { it.pkg != ctx.packageName }
+            .distinctBy { it.pkg }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    private val icons = HashMap<String, ImageBitmap?>()
+
+    fun icon(ctx: Context, pkg: String): ImageBitmap? = icons.getOrPut(pkg) {
+        runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(144, 144).asImageBitmap() }.getOrNull()
+    }
+
+    fun forgetIcons() = icons.clear()
+
+    /** Opens [pkg], or the unlock screen when it is locked. */
+    fun launch(ctx: Context, pkg: String) {
+        if (Store.isLocked(pkg)) {
+            showBlock(ctx, pkg)
+            return
+        }
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return
+        ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun showBlock(ctx: Context, pkg: String) {
+        ctx.startActivity(
+            Intent(ctx, BlockActivity::class.java)
+                .putExtra(BlockActivity.EXTRA_PKG, pkg)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        )
+    }
+
+    fun goHome(ctx: Context) {
+        ctx.startActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    fun openSettings(ctx: Context, action: String) {
+        runCatching { ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    fun openAppInfo(ctx: Context, pkg: String) {
+        runCatching {
+            ctx.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    // ---------- permissions ----------
+
+    fun hasCalendar(ctx: Context) =
+        ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+    fun hasUsageAccess(ctx: Context): Boolean {
+        val ops = ctx.getSystemService(AppOpsManager::class.java) ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= 29)
+            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+        else @Suppress("DEPRECATION")
+            ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    fun hasBlocker(ctx: Context): Boolean {
+        val me = ComponentName(ctx, BlockerService::class.java).flattenToString()
+        val on = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        return on.split(':').any { it.equals(me, ignoreCase = true) }
+    }
+
+    fun isDefaultHome(ctx: Context): Boolean {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return ctx.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName == ctx.packageName
+    }
+
+    /** The app most recently brought to the front, from UsageStats (needs usage access). */
+    fun foregroundPkg(ctx: Context): String? {
+        val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return null
+        val now = System.currentTimeMillis()
+        val events = runCatching { usm.queryEvents(now - 60_000, now) }.getOrNull() ?: return null
+        val e = UsageEvents.Event()
+        var last: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == 1 /* ACTIVITY_RESUMED / MOVE_TO_FOREGROUND */) last = e.packageName
+        }
+        return last
+    }
+
+    fun buzz(ctx: Context) {
+        @Suppress("DEPRECATION")
+        val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+        runCatching { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 180, 120, 180), -1)) }
+    }
+
+    // ---------- calendar ----------
+
+    fun loadEvents(ctx: Context, from: Long, to: Long): List<Ev> {
+        if (!hasCalendar(ctx)) return emptyList()
+        val b = CalendarContract.Instances.CONTENT_URI.buildUpon()
+        ContentUris.appendId(b, from)
+        ContentUris.appendId(b, to)
+        val proj = arrayOf(
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.EVENT_LOCATION,
+        )
+        val out = ArrayList<Ev>()
+        runCatching {
+            ctx.contentResolver.query(b.build(), proj, null, null, "${CalendarContract.Instances.BEGIN} ASC")?.use { c ->
+                while (c.moveToNext()) {
+                    out += Ev(
+                        title = c.getString(0) ?: "(no title)",
+                        begin = c.getLong(1),
+                        end = c.getLong(2),
+                        allDay = c.getInt(3) == 1,
+                        location = c.getString(4) ?: "",
+                    )
+                }
+            }
+        }
+        return out
+    }
+}

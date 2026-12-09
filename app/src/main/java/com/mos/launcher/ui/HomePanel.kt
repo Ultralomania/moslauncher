@@ -1,0 +1,171 @@
+package com.mos.launcher.ui
+
+import android.content.Intent
+import android.provider.AlarmClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mos.launcher.Pomodoro
+import com.mos.launcher.Store
+import com.mos.launcher.Sys
+import com.mos.launcher.Tasks
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
+
+@Composable
+fun HomePanel(ui: Ui, goFocus: () -> Unit) {
+    val ctx = LocalContext.current
+    val now = ui.now
+    val t = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+    var settings by remember { mutableStateOf(false) }
+    var actionsFor by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(Gap),
+    ) {
+        // Clock and date. Tap: alarms. Long-press: launcher settings.
+        Tile(
+            Modifier.fillMaxWidth().height(164.dp),
+            onClick = { runCatching { ctx.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+            onLong = { settings = true },
+        ) {
+            Lbl("${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${t.dayOfMonth} ${t.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}")
+            Txt("%02d:%02d".format(t.hour, t.minute), 92.sp, weight = FontWeight.Medium, num = true, spacing = (-3).sp, lineHeight = 88.sp, lines = 1)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            NextEventTile(ui, Modifier.weight(1f).height(172.dp), goFocus)
+            PomodoroTile(now, Modifier.weight(1f).height(172.dp))
+        }
+
+        // Most urgent task, with its deadline.
+        val urgent = Tasks.mostUrgent()
+        val left = Tasks.pending(Store.tasks).size
+        Tile(Modifier.fillMaxWidth().height(92.dp), onClick = goFocus) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Lbl("Tasks · $left left")
+                val due = urgent?.second?.due
+                if (due != null) Lbl("Due " + dueLabel(due, LocalDate.now().toEpochDay()).lowercase(), accent())
+            }
+            Txt(
+                urgent?.let { (folder, task) -> if (folder.isEmpty()) task.name else "$folder · ${task.name}" } ?: "All done for today",
+                17.sp, weight = FontWeight.Medium, lines = 1,
+            )
+        }
+
+        // App tiles: icons only, no text. Locked apps dim and show their own countdown.
+        val apps = Store.home.filter { p -> ui.apps.any { it.pkg == p } }
+        if (apps.isEmpty()) {
+            Tile(Modifier.fillMaxWidth().height(80.dp), arrangement = Arrangement.Center) {
+                Txt("Long-press an app in Apps to pin it here.", 13.sp, Muted)
+            }
+        }
+        Grid(apps) { pkg, mod ->
+            val end = Store.lockEnd(pkg, now)
+            val locked = end > 0
+            Column(
+                mod.height(80.dp).clip(Shape)
+                    .background(if (locked) Color(0xFF0A0A0A) else TileC)
+                    .border(1.dp, if (locked) Color(0xFF232323) else Color.Transparent, Shape)
+                    .press({ Sys.launch(ctx, pkg) }, { actionsFor = pkg }),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AppIcon(pkg, 32.dp, if (locked) 0.35f else 1f)
+                if (locked) Txt(countdown(end, now), 10.sp, Color(0xFF9A9A9A), num = true)
+            }
+        }
+    }
+
+    if (settings) SettingsSheet(ui) { settings = false }
+    actionsFor?.let { p -> AppActionsSheet(ui, p) { actionsFor = null } }
+}
+
+@Composable
+private fun NextEventTile(ui: Ui, modifier: Modifier, goFocus: () -> Unit) {
+    val now = ui.now
+    val next = ui.events.firstOrNull { !it.allDay && it.end > now }
+    Tile(modifier, onClick = goFocus) {
+        if (next == null) {
+            Lbl("Next")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Txt(if (Sys.hasCalendar(LocalContext.current)) "Nothing scheduled" else "Calendar off", 15.sp, weight = FontWeight.SemiBold)
+                Txt(if (Sys.hasCalendar(LocalContext.current)) "Good day for deep work." else "Allow it in Focus.", 12.sp, Muted)
+            }
+        } else {
+            val zone = ZoneId.systemDefault()
+            val start = Instant.ofEpochMilli(next.begin).atZone(zone)
+            val mins = (next.begin - now) / 60_000
+            val sameDay = start.toLocalDate() == LocalDate.now(zone)
+            val whenText = when {
+                next.begin <= now -> "now"
+                !sameDay && start.toLocalDate() == LocalDate.now(zone).plusDays(1) -> "tomorrow"
+                !sameDay -> start.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                mins >= 60 -> "in ${mins / 60} h %02d m".format(mins % 60)
+                else -> "in ${mins + 1} min"
+            }
+            Lbl("Next · $whenText")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Txt("%02d:%02d".format(start.hour, start.minute), 32.sp, weight = FontWeight.Medium, num = true)
+                Txt(next.title, 15.sp, weight = FontWeight.SemiBold, lines = 2)
+                if (next.location.isNotBlank()) Txt(next.location, 12.sp, Muted, lines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PomodoroTile(now: Long, modifier: Modifier) {
+    val p = Store.pomo
+    val rem = Pomodoro.remaining(p, now)
+    val len = Pomodoro.length(p.phase)
+    Box(modifier.clip(Shape).background(TileC).press({ Pomodoro.toggle(System.currentTimeMillis()) })) {
+        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Lbl("Pomodoro · " + if (p.phase == "focus") "Focus" else "Break")
+            Txt(fmt(rem.toLong()), 46.sp, weight = FontWeight.Medium, num = true, spacing = (-1.4).sp, lineHeight = 46.sp)
+            Txt(if (p.running) "Running · tap to pause" else if (rem < len) "Paused · tap to resume" else "Tap to start", 12.sp, Muted)
+        }
+        Box(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth(1f - rem.toFloat() / len).height(3.dp).background(accent())
+        )
+    }
+}
+
+fun dueLabel(due: Long, today: Long): String {
+    val diff = due - today
+    val d = LocalDate.ofEpochDay(due)
+    return when {
+        diff < 0 -> "Overdue ${-diff}d"
+        diff == 0L -> "Today"
+        diff == 1L -> "Tomorrow"
+        diff < 7 -> d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " " + d.dayOfMonth
+        else -> "${d.dayOfMonth} " + d.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+    }
+}
