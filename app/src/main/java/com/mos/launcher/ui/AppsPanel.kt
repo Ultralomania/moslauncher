@@ -37,6 +37,9 @@ import com.mos.launcher.Category
 import com.mos.launcher.Store
 import com.mos.launcher.Sys
 
+/** Stand-in group for hidden apps that match a search. Not a real category. */
+private val HIDDEN = Category(-1, "Hidden", emptyList(), null)
+
 @Composable
 fun AppsPanel(ui: Ui) {
     val ctx = LocalContext.current
@@ -58,9 +61,11 @@ fun AppsPanel(ui: Ui) {
     val shown = ui.apps.filter { if (q.isEmpty()) it.pkg !in Store.hidden else it.label.lowercase().contains(q) }
     val byPkg = shown.associateBy { it.pkg }
     val assigned = Store.categories.flatMap { it.packages }.toSet()
+    val hiddenHits = shown.filter { it.pkg in Store.hidden }
     val groups: List<Pair<Category?, List<AppInfo>>> =
-        Store.categories.map { c -> c to c.packages.mapNotNull { byPkg[it] }.sortedBy { it.label.lowercase() } } +
-            listOf(null to shown.filter { it.pkg !in assigned })
+        Store.categories.map { c -> c to c.packages.filter { it !in Store.hidden }.mapNotNull { byPkg[it] }.sortedBy { it.label.lowercase() } } +
+            listOf(null to shown.filter { it.pkg !in assigned && it.pkg !in Store.hidden }) +
+            (if (hiddenHits.isEmpty()) emptyList() else listOf(HIDDEN to hiddenHits))
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -81,11 +86,11 @@ fun AppsPanel(ui: Ui) {
         groups.forEach { (cat, apps) ->
             if (apps.isEmpty() && (q.isNotEmpty() || cat == null)) return@forEach
             Column(
-                Modifier.fillMaxWidth().padding(top = 12.dp).press(cat?.let { c -> { editing = c } }),
+                Modifier.fillMaxWidth().padding(top = 12.dp).press(cat?.takeIf { it !== HIDDEN }?.let { c -> { editing = c } }),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Txt(cat?.name ?: "Other", 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 2.dp))
-                Txt(cat?.schedule?.describe() ?: "Always open", 11.sp, Muted, modifier = Modifier.padding(horizontal = 2.dp))
+                Txt(if (cat === HIDDEN) "No category, only shown in search" else cat?.schedule?.describe() ?: "Always open", 11.sp, Muted, modifier = Modifier.padding(horizontal = 2.dp))
             }
             if (apps.isEmpty()) {
                 Txt("Long-press any app to move it here.", 12.sp, Muted, modifier = Modifier.padding(2.dp))

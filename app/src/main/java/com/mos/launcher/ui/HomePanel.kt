@@ -40,6 +40,8 @@ import com.mos.launcher.Pomodoro
 import com.mos.launcher.Store
 import com.mos.launcher.Sys
 import com.mos.launcher.Tasks
+import com.mos.launcher.TaskNode
+import com.mos.launcher.hm
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -168,6 +170,13 @@ private fun PomodoroTile(now: Long, modifier: Modifier) {
     }
 }
 
+/** "due 22.12 22:30", or "due 22.12" without a time. */
+fun dueText(t: TaskNode, @Suppress("UNUSED_PARAMETER") today: Long): String {
+    val due = t.due ?: return ""
+    val d = LocalDate.ofEpochDay(due)
+    return "due %02d.%02d".format(d.dayOfMonth, d.monthValue) + (t.dueMin?.let { " ${hm(it)}" } ?: "")
+}
+
 fun dueLabel(due: Long, today: Long): String {
     val diff = due - today
     val d = LocalDate.ofEpochDay(due)
@@ -190,14 +199,7 @@ private fun TodayTile(goFocus: () -> Unit) {
             Lbl(if (list.isEmpty()) "Today" else "Today · $left left")
             if (list.isNotEmpty()) Lbl("${list.size - left} of ${list.size} done", if (left == 0) accent() else Muted)
         }
-        if (list.isEmpty()) {
-            val urgent = Tasks.mostUrgent()
-            Txt("Pick today's tasks in Focus.", 15.sp, weight = FontWeight.Medium)
-            if (urgent != null) {
-                val due = urgent.second.due
-                Txt("Most urgent: ${urgent.second.name}" + (due?.let { " · " + dueLabel(it, today).lowercase() } ?: ""), 12.sp, Muted, lines = 1)
-            }
-        }
+        if (list.isEmpty()) Txt("Nothing for today.", 15.sp, Muted, FontWeight.Medium)
         list.forEach { (folder, t) ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 36.dp).press({ Tasks.toggleDone(t.id) }),
@@ -215,7 +217,7 @@ private fun TodayTile(goFocus: () -> Unit) {
                     if (folder.isNotEmpty()) Txt(folder, 11.sp, Muted, lines = 1)
                 }
                 t.due?.let { due ->
-                    if (!t.done) Txt("Due " + dueLabel(due, today).lowercase(), 11.sp, if (due <= today) accent() else Muted, num = true, lines = 1)
+                    if (!t.done) Txt(dueText(t, today), 11.sp, if (due <= today) accent() else Muted, num = true, lines = 1)
                 }
             }
         }

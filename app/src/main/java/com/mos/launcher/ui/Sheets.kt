@@ -57,11 +57,14 @@ fun AppActionsSheet(ui: Ui, pkg: String, onDismiss: () -> Unit) {
             AppIcon(pkg, 28.dp)
             Txt(app?.label ?: pkg, 17.sp, weight = FontWeight.SemiBold, lines = 1)
         }
-        Btn(if (pkg in Store.home) "Remove from Home" else "Pin to Home", Modifier.fillMaxWidth()) {
+        if (pkg !in Store.hidden) Btn(if (pkg in Store.home) "Remove from Home" else "Pin to Home", Modifier.fillMaxWidth()) {
             Store.togglePin(pkg); onDismiss()
         }
-        Lbl("Category", modifier = Modifier)
-        if (locked) {
+        val hidden = pkg in Store.hidden
+        if (!hidden) Lbl("Category", modifier = Modifier)
+        if (hidden) {
+            // Hidden apps have no category.
+        } else if (locked) {
             Txt("Locked apps can't change category.", 13.sp, Muted)
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -73,8 +76,9 @@ fun AppActionsSheet(ui: Ui, pkg: String, onDismiss: () -> Unit) {
                 }
             }
         }
-        Btn(
-            if (pkg in Store.hidden) "Unhide" else "Hide (only shows in search)",
+        // Hiding takes the app out of its category, so a locked app can't be hidden until its lock ends.
+        if (hidden || !locked) Btn(
+            if (hidden) "Unhide" else "Hide (only in search, no category)",
             Modifier.fillMaxWidth(),
         ) { Store.toggleHidden(pkg); onDismiss() }
         Btn("App info", Modifier.fillMaxWidth(), bg = Bg) { Sys.openAppInfo(ctx, pkg); onDismiss() }

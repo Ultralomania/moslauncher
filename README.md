@@ -13,10 +13,13 @@ Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
   50×2, 90×1, or your own focus/break lengths and rounds. It logs focused time per day and shows today,
   this week, a daily goal, your streak of days that met the goal, and a Monday-to-Sunday bar chart.
   Then tasks in a folder tree
-  (e.g. Logical Programming / Prolog / task) with deadlines: your backlog for the month. Tap "+ Today"
-  on a task to pick it for today; unfinished picks carry over to the next day.
+  (e.g. Logical Programming / Prolog / task): your backlog for the month. Type a deadline right in the
+  task: `Exam .d 22.12 .t 22:30` (date DD.MM, time HH:MM, either alone; a time alone means today). It shows
+  as "due 22.12 22:30" on the right. Long-press a task to edit it the same way or delete it. Tap "+ Today"
+  to pick a task for today; tasks due today (or overdue) are on today's list on their own. Home lists them
+  by time (09:15 above 20:00), untimed ones below. Unfinished picks carry over to the next day.
 - **Apps**: search, then your categories as tile groups. Tap a category name to rename it or set its
-  scheduled lock. Long-press an app to pin it to Home, move it to another category, or hide it. Hidden apps only show up in search (long-press one there to unhide it), and they still follow their category's lock.
+  scheduled lock. Long-press an app to pin it to Home, move it to another category, or hide it. Hidden apps only show up in search (long-press one there to unhide it). Hiding takes an app out of its category, so it has no lock; an app can't be hidden while it is locked.
 
 **Settings** (long-press the clock, or the Settings link at the bottom of Apps) holds everything in one
 full-screen page: accent, icon style, status bar, Pomodoro session and daily goal, weather place, and

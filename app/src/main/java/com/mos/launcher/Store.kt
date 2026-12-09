@@ -28,6 +28,8 @@ data class TaskNode(
     val open: Boolean = true,
     val done: Boolean = false,
     val due: Long? = null,
+    /** Optional time on the due day, in minutes after midnight. */
+    val dueMin: Int? = null,
     val kids: List<TaskNode> = emptyList(),
     /** Epoch day the task was picked for ("do it today"). Unfinished picks carry over to the next day. */
     val plan: Long? = null,
@@ -186,7 +188,14 @@ object Store {
     fun putAccent(a: Long) { accent = a; save() }
     fun putMono(m: Boolean) { mono = m; save() }
     fun putHideStatus(h: Boolean) { hideStatus = h; save() }
-    fun toggleHidden(pkg: String) { hidden = if (pkg in hidden) hidden - pkg else hidden + pkg; save() }
+    /** Hidden apps have no category (and so no lock); unhiding puts them in "Other". */
+    fun toggleHidden(pkg: String) {
+        if (pkg in hidden) { hidden = hidden - pkg; save(); return }
+        hidden = hidden + pkg
+        categories = categories.map { it.copy(packages = it.packages - pkg) }
+        home = home - pkg
+        save()
+    }
     fun putPomo(p: Pomo) { pomo = p; save() }
 
     fun togglePin(pkg: String) = putHome(if (pkg in home) home - pkg else home + pkg)
@@ -293,6 +302,12 @@ object Store {
             focusLog = JSONObject(p.getString("log", "{}")!!).let { o ->
                 o.keys().asSequence().associate { it.toLong() to o.getInt(it) }
             }
+            // Apps hidden before hidden apps lost their category: take them out, unless locked right now.
+            val now = System.currentTimeMillis()
+            val strip = hidden.filter { !isLocked(it, now) }.toSet()
+            if (categories.any { c -> c.packages.any { it in strip } }) {
+                categories = categories.map { c -> c.copy(packages = c.packages - strip) }
+            }
         }
     }
 
@@ -300,7 +315,7 @@ object Store {
 
     private fun taskJson(t: TaskNode): JSONObject = JSONObject().apply {
         put("id", t.id); put("name", t.name); put("folder", t.folder); put("open", t.open)
-        put("done", t.done); if (t.due != null) put("due", t.due)
+        put("done", t.done); if (t.due != null) put("due", t.due); if (t.dueMin != null) put("dueMin", t.dueMin)
         if (t.plan != null) put("plan", t.plan); if (t.doneDay != null) put("doneDay", t.doneDay)
         if (t.folder) put("kids", JSONArray(t.kids.map(::taskJson)))
     }
@@ -309,6 +324,7 @@ object Store {
         id = o.getLong("id"), name = o.getString("name"), folder = o.getBoolean("folder"),
         open = o.optBoolean("open", true), done = o.optBoolean("done", false),
         due = if (o.has("due")) o.getLong("due") else null,
+        dueMin = if (o.has("dueMin")) o.getInt("dueMin") else null,
         kids = o.optJSONArray("kids")?.objs()?.map(::taskFrom) ?: emptyList(),
         plan = if (o.has("plan")) o.getLong("plan") else null,
         doneDay = if (o.has("doneDay")) o.getLong("doneDay") else null,
@@ -330,8 +346,10 @@ object Store {
 object Pomodoro {
     fun length(phase: String) = (if (phase == "focus") Store.cfg.focusMin else Store.cfg.breakMin) * 60
 
+    // Capped at the time left when it started: the clock on screen can lag the tap by a tick,
+    // which used to show 40:01 for a moment.
     fun remaining(p: Pomo, now: Long): Int =
-        if (p.running) maxOf(0, ((p.endsAt - now + 999) / 1000).toInt()) else p.left
+        if (p.running) ((p.endsAt - now + 999) / 1000).toInt().coerceIn(0, p.left) else p.left
 
     /** Saves the running focus stretch up to [until]. */
     private fun credit(p: Pomo, until: Long) {
@@ -414,7 +432,46 @@ object Pomodoro {
 }
 
 /** Tree helpers for the task folders. */
+/** A task typed as text: its name plus the deadline from ".d" and ".t". */
+data class TaskEntry(val name: String, val due: Long?, val dueMin: Int?)
+
 object Tasks {
+    private val DATE = Regex("""(?i)(?:^|\s)\.d\s*(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?(?=\s|$)""")
+    private val TIME = Regex("""(?i)(?:^|\s)\.t\s*(\d{1,2})(?:[:.](\d{2}))?(?=\s|$)""")
+
+    /**
+     * "Exam .d 22.12 .t 09:30" -> name "Exam", due 22 December, 09:30.
+     * A date without a year is the next 22.12 (this year, or next year once it has passed).
+     * A time without a date means today. Tokens that aren't a real date or time stay in the name.
+     */
+    fun parse(input: String, today: Long): TaskEntry {
+        var name = input
+        var due: Long? = null
+        var min: Int? = null
+        DATE.find(name)?.let { m ->
+            val (d, mo, y) = m.destructured
+            val now = LocalDate.ofEpochDay(today)
+            val date = runCatching {
+                if (y.isNotEmpty()) LocalDate.of(if (y.length == 2) 2000 + y.toInt() else y.toInt(), mo.toInt(), d.toInt())
+                else LocalDate.of(now.year, mo.toInt(), d.toInt()).let { if (it.isBefore(now)) it.plusYears(1) else it }
+            }.getOrNull()
+            if (date != null) { due = date.toEpochDay(); name = name.removeRange(m.range) }
+        }
+        TIME.find(name)?.let { m ->
+            val h = m.groupValues[1].toInt()
+            val mm = m.groupValues[2].ifEmpty { "0" }.toInt()
+            if (h in 0..23 && mm in 0..59) { min = h * 60 + mm; name = name.removeRange(m.range) }
+        }
+        if (min != null && due == null) due = today
+        return TaskEntry(name.trim().replace(Regex("\\s+"), " "), due, min)
+    }
+
+    /** The task back as editable text, e.g. "Exam .d 22.12 .t 09:30". */
+    fun unparse(t: TaskNode): String {
+        val d = t.due?.let { LocalDate.ofEpochDay(it) }
+        return t.name + (d?.let { " .d %d.%d".format(it.dayOfMonth, it.monthValue) } ?: "") + (t.dueMin?.let { " .t ${hm(it)}" } ?: "")
+    }
+
     fun map(nodes: List<TaskNode>, id: Long, f: (TaskNode) -> TaskNode): List<TaskNode> = nodes.map {
         when {
             it.id == id -> f(it)
@@ -449,26 +506,32 @@ object Tasks {
 
     private fun today() = LocalDate.now().toEpochDay()
 
-    fun isPlanned(t: TaskNode, today: Long = today()) = !t.folder && t.plan != null && t.plan <= today
+    /** Due today (or overdue): it is a today task on its own, no pick needed. */
+    fun dueNow(t: TaskNode, today: Long = today()) = !t.folder && t.due != null && t.due <= today
 
-    /** Today's picks: unfinished ones (soonest deadline first), then the ones finished today. */
+    fun isPlanned(t: TaskNode, today: Long = today()) =
+        !t.folder && ((t.plan != null && t.plan <= today) || dueNow(t, today))
+
+    /**
+     * Today's tasks: picks plus everything due today. Unfinished first, by deadline: overdue, then
+     * today's timed ones in time order (12:00 above 20:00), then today's without a time, then the rest.
+     * Ones finished today go last.
+     */
     fun todayList(): List<Pair<String, TaskNode>> {
         val today = today()
         fun walk(nodes: List<TaskNode>, parent: String): List<Pair<String, TaskNode>> = nodes.flatMap {
             if (it.folder) walk(it.kids, it.name)
             else if (isPlanned(it, today) && (!it.done || it.doneDay == today)) listOf(parent to it) else emptyList()
         }
-        return walk(Store.tasks, "").sortedWith(compareBy({ it.second.done }, { it.second.due ?: Long.MAX_VALUE }))
+        return walk(Store.tasks, "").sortedWith(compareBy({ it.second.done }, { it.second.due ?: Long.MAX_VALUE }, { it.second.dueMin ?: Int.MAX_VALUE }))
     }
 
     fun toggleDone(id: Long) = Store.putTasks(map(Store.tasks, id) {
         if (it.done) it.copy(done = false, doneDay = null) else it.copy(done = true, doneDay = today())
     })
 
+    /** Tasks due today can't be un-picked; change their due date instead. */
     fun togglePlan(id: Long) = Store.putTasks(map(Store.tasks, id) {
-        it.copy(plan = if (isPlanned(it)) null else today())
+        if (dueNow(it)) it else it.copy(plan = if (isPlanned(it)) null else today())
     })
-
-    fun mostUrgent(): Pair<String, TaskNode>? =
-        pending(Store.tasks).sortedBy { it.second.due ?: Long.MAX_VALUE }.firstOrNull()
 }
