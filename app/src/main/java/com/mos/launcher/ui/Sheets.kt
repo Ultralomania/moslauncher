@@ -163,6 +163,10 @@ fun SettingsSheet(ui: Ui, onDismiss: () -> Unit) {
             Txt("Monochrome icons", 14.sp)
             Btn(if (Store.mono) "On" else "Off", height = 36.dp, size = 13.sp) { Store.putMono(!Store.mono) }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Txt("Hide status bar", 14.sp)
+            Btn(if (Store.hideStatus) "On" else "Off", height = 36.dp, size = 13.sp) { Store.putHideStatus(!Store.hideStatus) }
+        }
         Lbl("Permissions")
         PermRow("Default home app", Sys.isDefaultHome(ctx)) { Sys.openSettings(ctx, Settings.ACTION_HOME_SETTINGS) }
         PermRow("App locks (accessibility)", Sys.hasBlocker(ctx)) { Sys.openSettings(ctx, Settings.ACTION_ACCESSIBILITY_SETTINGS) }

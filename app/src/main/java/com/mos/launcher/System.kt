@@ -53,6 +53,22 @@ object Sys {
         ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    private val CLOCK_PKGS = listOf(
+        "com.google.android.deskclock", "com.sec.android.app.clockpackage", "com.android.deskclock",
+        "com.oneplus.deskclock", "com.coloros.alarmclock", "com.huawei.deskclock", "com.motorola.timeweatherwidget",
+    )
+
+    /** Opens the phone's clock app on its alarms; falls back to any installed clock app. */
+    fun openClock(ctx: Context) {
+        val pm = ctx.packageManager
+        val alarms = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (alarms.resolveActivity(pm) != null && runCatching { ctx.startActivity(alarms) }.isSuccess) return
+        val pkg = CLOCK_PKGS.firstOrNull { pm.getLaunchIntentForPackage(it) != null }
+            ?: loadApps(ctx).firstOrNull { it.pkg.contains("clock", true) || it.label.contains("clock", true) }?.pkg
+            ?: return
+        pm.getLaunchIntentForPackage(pkg)?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    }
+
     fun showBlock(ctx: Context, pkg: String) {
         ctx.startActivity(
             Intent(ctx, BlockActivity::class.java)

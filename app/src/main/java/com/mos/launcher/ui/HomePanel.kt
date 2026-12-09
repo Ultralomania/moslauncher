@@ -53,7 +53,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         // Clock and date. Tap: alarms. Long-press: launcher settings.
         Tile(
             Modifier.fillMaxWidth().height(164.dp),
-            onClick = { runCatching { ctx.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+            onClick = { Sys.openClock(ctx) },
             onLong = { settings = true },
         ) {
             Lbl("${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${t.dayOfMonth} ${t.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}")

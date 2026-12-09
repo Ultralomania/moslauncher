@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -77,13 +78,14 @@ class Ui {
 private val TABS = listOf("Home", "Focus", "Apps")
 
 @Composable
-fun LauncherApp(ui: Ui) {
+fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
     val ctx = LocalContext.current
     val pager = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
     fun go(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
 
     LaunchedEffect(ui.resumes) { ui.reload(ctx) }
+    LaunchedEffect(Store.hideStatus) { applyStatusBar() }
     LaunchedEffect(ui.homeRequests) { if (ui.homeRequests > 0) pager.animateScrollToPage(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -95,7 +97,7 @@ fun LauncherApp(ui: Ui) {
     BackHandler(enabled = pager.currentPage != 0) { go(0) }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Bg, primary = accent())) {
-        Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().imePadding()) {
+        Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().displayCutoutPadding().imePadding()) {
             Column(Modifier.fillMaxSize()) {
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                     when (page) {
