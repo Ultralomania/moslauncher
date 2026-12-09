@@ -115,6 +115,7 @@ private val SOCIAL_PKGS = setOf(
 /** All launcher state. Snapshot-backed so Compose redraws on change; persisted to SharedPreferences. */
 object Store {
     private var prefs: SharedPreferences? = null
+    private var appCtx: Context? = null
 
     var tasks by mutableStateOf(listOf<TaskNode>()); private set
     var categories by mutableStateOf(listOf<Category>()); private set
@@ -122,6 +123,10 @@ object Store {
     var accent by mutableLongStateOf(ACCENTS[0]); private set
     var mono by mutableStateOf(true); private set
     var hideStatus by mutableStateOf(true); private set
+    /** Pomodoro phase-end alert: sound, which tone ("" = default notification sound), vibration. */
+    var pomoSound by mutableStateOf(true); private set
+    var pomoTone by mutableStateOf(""); private set
+    var pomoVibrate by mutableStateOf(true); private set
     /** Apps left out of Home and the Apps list; they still show up in search. */
     var hidden by mutableStateOf(setOf<String>()); private set
     var unlocks by mutableStateOf(mapOf<String, Long>()); private set
@@ -154,6 +159,7 @@ object Store {
     fun init(ctx: Context) {
         if (prefs != null) return
         prefs = ctx.applicationContext.getSharedPreferences("mos", Context.MODE_PRIVATE)
+        appCtx = ctx.applicationContext
         load()
     }
 
@@ -188,6 +194,9 @@ object Store {
     fun putAccent(a: Long) { accent = a; save() }
     fun putMono(m: Boolean) { mono = m; save() }
     fun putHideStatus(h: Boolean) { hideStatus = h; save() }
+    fun putPomoSound(on: Boolean) { pomoSound = on; save() }
+    fun putPomoTone(uri: String) { pomoTone = uri; save() }
+    fun putPomoVibrate(on: Boolean) { pomoVibrate = on; save() }
     /** Hidden apps have no category (and so no lock); unhiding puts them in "Other". */
     fun toggleHidden(pkg: String) {
         if (pkg in hidden) { hidden = hidden - pkg; save(); return }
@@ -196,7 +205,7 @@ object Store {
         home = home - pkg
         save()
     }
-    fun putPomo(p: Pomo) { pomo = p; save() }
+    fun putPomo(p: Pomo) { pomo = p; save(); appCtx?.let { PomoAlarm.schedule(it, p) } }
 
     fun togglePin(pkg: String) = putHome(if (pkg in home) home - pkg else home + pkg)
 
@@ -262,6 +271,9 @@ object Store {
             .putLong("accent", accent)
             .putBoolean("mono", mono)
             .putBoolean("hideStatus", hideStatus)
+            .putBoolean("pomoSound", pomoSound)
+            .putString("pomoTone", pomoTone)
+            .putBoolean("pomoVibrate", pomoVibrate)
             .putString("hidden", JSONArray(hidden.toList()).toString())
             .putString("unlocks", JSONObject(unlocks.mapValues { it.value }).toString())
             .putString("pomo", JSONObject().apply {
@@ -286,6 +298,9 @@ object Store {
             accent = p.getLong("accent", ACCENTS[0])
             mono = p.getBoolean("mono", true)
             hideStatus = p.getBoolean("hideStatus", true)
+            pomoSound = p.getBoolean("pomoSound", true)
+            pomoTone = p.getString("pomoTone", "") ?: ""
+            pomoVibrate = p.getBoolean("pomoVibrate", true)
             hidden = JSONArray(p.getString("hidden", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
             unlocks = JSONObject(p.getString("unlocks", "{}")!!).let { o ->
                 o.keys().asSequence().associateWith { o.getLong(it) }

@@ -74,6 +74,10 @@ object P {
     const val FOLDER_PLUS = "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 11v6M9 14h6"
     const val CHEVRON = "M9 6l6 6-6 6"
     const val CHECK = "M5 12l5 5L20 7"
+    const val PLAY = "M8 5.5v13l10.5-6.5z"
+    const val PAUSE = "M9 5.5v13M15 5.5v13"
+    const val PREV = "M18.5 5.5L9 12l9.5 6.5zM5.5 5.5v13"
+    const val NEXT = "M5.5 5.5L15 12l-9.5 6.5zM18.5 5.5v13"
 }
 
 @Composable

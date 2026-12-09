@@ -37,7 +37,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.media.RingtoneManager
+import android.os.Build
 import com.mos.launcher.ACCENTS
+import com.mos.launcher.Media
+import com.mos.launcher.PomoAlarm
 import com.mos.launcher.PRESETS
 import com.mos.launcher.Pomodoro
 import com.mos.launcher.Store
@@ -104,6 +108,30 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
                 Stepper("Rounds", "${c.rounds}") { d -> Pomodoro.apply(c.copy(rounds = (c.rounds + d).coerceIn(1, 12))) }
                 Stepper("Daily goal", dur(c.goalMin * 60)) { d -> Pomodoro.apply(c.copy(goalMin = (c.goalMin + d * 15).coerceIn(15, 960))) }
                 if (Store.pomo.running) Txt("New lengths start with the next phase.", 12.sp, Muted)
+                Toggle("Sound when a phase ends", Store.pomoSound) { Store.putPomoSound(!Store.pomoSound) }
+                if (Store.pomoSound) {
+                    val pickTone = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+                        @Suppress("DEPRECATION")
+                        val uri = res.data?.getParcelableExtra<android.net.Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                        if (res.resultCode == android.app.Activity.RESULT_OK) Store.putPomoTone(uri?.toString() ?: "")
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Txt("Tone", 14.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                            Btn("Test", height = 36.dp, size = 13.sp) { PomoAlarm.playTone(ctx) }
+                            Btn(PomoAlarm.toneName(ctx), height = 36.dp, size = 13.sp) {
+                                pickTone.launch(
+                                    android.content.Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM)
+                                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                        .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, PomoAlarm.toneUri())
+                                )
+                            }
+                        }
+                    }
+                }
+                Toggle("Vibrate when a phase ends", Store.pomoVibrate) { Store.putPomoVibrate(!Store.pomoVibrate) }
             }
 
             Section("Weather") {
@@ -136,6 +164,17 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
                 PermRow("Usage access", Sys.hasUsageAccess(ctx)) { Sys.openSettings(ctx, Settings.ACTION_USAGE_ACCESS_SETTINGS) }
                 PermRow("Calendar", Sys.hasCalendar(ctx)) { askCal.launch(Manifest.permission.READ_CALENDAR) }
                 PermRow("Location (weather)", Weather.hasPermission(ctx)) { askLoc.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+                PermRow("Media (notification access)", Media.allowed(ctx)) { Sys.openSettings(ctx, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+                val askNote = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+                if (Build.VERSION.SDK_INT >= 33) PermRow("Notifications (Pomodoro)", PomoAlarm.canNotify(ctx)) { askNote.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                if (Build.VERSION.SDK_INT >= 31) PermRow("Alarms (on-time Pomodoro)", PomoAlarm.canExact(ctx)) {
+                    runCatching {
+                        ctx.startActivity(
+                            android.content.Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + ctx.packageName))
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
             }
         }
     }

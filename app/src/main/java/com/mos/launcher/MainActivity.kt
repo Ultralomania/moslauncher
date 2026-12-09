@@ -12,6 +12,10 @@ import com.mos.launcher.ui.LauncherApp
 import com.mos.launcher.ui.Ui
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** True while the launcher is on screen; alerts then skip the notification. */
+        @Volatile var inFront = false
+    }
     private val ui = Ui()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,8 +47,15 @@ class MainActivity : ComponentActivity() {
     /** Focus also comes back when one of our own sheets closes; only act right after coming back. */
     private fun justResumed() = System.currentTimeMillis() - resumedAt < 3000
 
+    override fun onPause() {
+        super.onPause()
+        inFront = false
+    }
+
     override fun onResume() {
         resumedAt = System.currentTimeMillis()
+        inFront = true
+        Media.start(this)
         super.onResume()
         ui.resumes++
         applyStatusBar()

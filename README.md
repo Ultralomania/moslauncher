@@ -7,11 +7,13 @@ Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
 
 - **Home**: clock and date (tap opens your Clock app, long-press for Settings), the weather
   (place, condition, temperature, today's high/low; tap opens your weather app), the next calendar event
-  (tap opens your calendar app),
-  Pomodoro tile, today's tasks as a checklist (tap to check off), and pinned apps as icon-only tiles.
+  (tap opens your calendar app), a media tile (what's playing, previous / play-pause / next; tap the title to
+  open the player),
+  today's tasks as a checklist (tap to check off), and pinned apps as icon-only tiles.
 - **Focus**: Pomodoro (a timer only, it locks nothing) with adjustable sessions: presets 25×4, 40×2,
   50×2, 90×1, or your own focus/break lengths and rounds. It logs focused time per day and shows today,
-  this week, a daily goal, your streak of days that met the goal, and a Monday-to-Sunday bar chart.
+  this week, a daily goal, your streak of days that met the goal, and a Monday-to-Sunday bar chart. When a phase ends
+  it plays a tone and vibrates (both set in Settings) and posts a notification if you're in another app.
   Then tasks in a folder tree
   (e.g. Logical Programming / Prolog / task): your backlog for the month. "+ New task" opens a full-screen
   window: the task's name, a folder (make new folders and subfolders right there), and an optional date
@@ -65,6 +67,8 @@ The APK lands in `app/build/outputs/apk/release/app-release.apk` (signed with th
      app first needs Settings › Apps › MOS › ⋮ › **Allow restricted settings**.
    - **Usage access**: lets MOS catch an app that was already open when its lock started.
    - **Calendar**: for the Next tile (or just tap the tile).
+   - **Media (notification access)**: lets the media tile see and control what's playing. Nothing else is read.
+   - **Notifications** and **Alarms**: the Pomodoro alert when a phase ends, on time, even in another app.
    - **Location (weather)**: approximate location only. Or type a city under Settings › Weather instead.
 
 ## Code map

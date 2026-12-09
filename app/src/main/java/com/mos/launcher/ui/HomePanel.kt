@@ -32,6 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,7 +77,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             NextEventTile(ui, Modifier.weight(1f).height(172.dp))
-            PomodoroTile(now, Modifier.weight(1f).height(172.dp))
+            MediaTile(Modifier.weight(1f).height(172.dp))
         }
 
         // Today's tasks, picked from the backlog in Focus. Tap to check one off.
@@ -149,26 +152,61 @@ private fun NextEventTile(ui: Ui, modifier: Modifier) {
     }
 }
 
+/** What's playing, with previous / play-pause / next. Tap the text to open the player. */
 @Composable
-private fun PomodoroTile(now: Long, modifier: Modifier) {
-    val p = Store.pomo
-    val rem = Pomodoro.remaining(p, now)
-    val len = Pomodoro.length(p.phase)
-    Box(modifier.clip(Shape).background(TileC).press({ Pomodoro.toggle(System.currentTimeMillis()) })) {
-        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Lbl("Pomodoro · " + if (p.phase == "focus") "Focus" else "Break")
-            Txt(fmt(rem.toLong()), 46.sp, weight = FontWeight.Medium, num = true, spacing = (-1.4).sp, lineHeight = 46.sp)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val todaySec = Pomodoro.daySec(LocalDate.now().toEpochDay(), now)
-                Txt("Today ${dur(todaySec)} of ${dur(Store.cfg.goalMin * 60)}", 12.sp, if (todaySec >= Store.cfg.goalMin * 60) accent() else Color.White, num = true, lines = 1)
-                Txt(if (p.running) "Running · tap to pause" else if (rem < len) "Paused · tap to resume" else "Tap to start", 12.sp, Muted, lines = 1)
+private fun MediaTile(modifier: Modifier) {
+    val ctx = LocalContext.current
+    val np = com.mos.launcher.Media.now
+    val allowed = com.mos.launcher.Media.allowed(ctx)
+    Column(
+        modifier.clip(Shape).background(TileC).padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        if (!allowed || np == null) {
+            Lbl("Media")
+            Column(
+                Modifier.fillMaxWidth().press({
+                    if (!allowed) Sys.openSettings(ctx, android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                }),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Txt(if (allowed) "Nothing playing" else "Media off", 15.sp, weight = FontWeight.SemiBold)
+                Txt(if (allowed) "Play something to control it here." else "Tap to allow notification access.", 12.sp, Muted)
+            }
+            return@Column
+        }
+        Row(
+            Modifier.fillMaxWidth().press({ com.mos.launcher.Media.open(ctx) }),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            np.art?.let { bmp ->
+                androidx.compose.foundation.Image(
+                    bmp.asImageBitmap(), null,
+                    Modifier.size(44.dp).clip(Shape),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    colorFilter = if (Store.mono) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Lbl(if (np.playing) "Playing" else "Paused", if (np.playing) accent() else Muted)
+                Txt(np.title, 15.sp, weight = FontWeight.SemiBold, lines = 2)
+                if (np.artist.isNotBlank()) Txt(np.artist, 12.sp, Muted, lines = 1)
             }
         }
-        Box(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth((1f - rem.toFloat() / len).coerceIn(0f, 1f)).height(3.dp).background(accent())
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            MediaBtn(P.PREV, Modifier.weight(1f)) { com.mos.launcher.Media.previous() }
+            MediaBtn(if (np.playing) P.PAUSE else P.PLAY, Modifier.weight(1f), main = true) { com.mos.launcher.Media.playPause() }
+            MediaBtn(P.NEXT, Modifier.weight(1f)) { com.mos.launcher.Media.next() }
+        }
     }
 }
+
+@Composable
+private fun MediaBtn(path: String, modifier: Modifier, main: Boolean = false, onClick: () -> Unit) = Box(
+    modifier.height(40.dp).clip(Shape).background(if (main) Color.White else Raised).press(onClick),
+    contentAlignment = Alignment.Center,
+) { Ico(path, 18.dp, if (main) Color.Black else Color.White, 2.2f) }
 
 /** "due 22.12 22:30", or "due 22.12" without a time. */
 fun dueText(t: TaskNode, @Suppress("UNUSED_PARAMETER") today: Long): String {

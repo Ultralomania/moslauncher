@@ -115,7 +115,7 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
     LaunchedEffect(Unit) {
         while (true) {
             ui.now = System.currentTimeMillis()
-            Pomodoro.tick(ui.now)?.let { ui.say(it, 4000); Sys.buzz(ctx) }
+            Pomodoro.tick(ui.now)?.let { ui.say(it, 4000); com.mos.launcher.PomoAlarm.alert(ctx, it, inApp = com.mos.launcher.MainActivity.inFront) }
             delay(500)
         }
     }
