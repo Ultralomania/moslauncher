@@ -74,8 +74,9 @@ class Ui {
 
     suspend fun reload(ctx: Context) {
         val now = System.currentTimeMillis()
+        // Icons stay cached across resumes (decoding them all again made the launcher stutter after
+        // unlock); MainActivity drops an app's icon when that app is installed, updated or removed.
         val (a, e) = withContext(Dispatchers.IO) {
-            Sys.forgetIcons()
             Sys.loadApps(ctx) to Sys.loadEvents(ctx, now - 86_400_000L, now + 6 * 86_400_000L)
         }
         apps = a
@@ -108,7 +109,10 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
     LaunchedEffect(Store.hideStatus) { applyStatusBar() }
     LaunchedEffect(ui.homeRequests) {
         if (ui.homeRequests > 0) { ui.settings = false; ui.taskEdit = null }
-        if (ui.homeRequests > 0) { if (ui.homeAnimate) pager.animateScrollToPage(0) else pager.scrollToPage(0) }
+        // Never yank the page away while a finger is moving it.
+        if (ui.homeRequests > 0 && !pager.isScrollInProgress) {
+            if (ui.homeAnimate) pager.animateScrollToPage(0) else pager.scrollToPage(0)
+        }
     }
     // Weather refreshes itself at most every 30 minutes; check every 10.
     LaunchedEffect(Unit) { while (true) { delay(10 * 60_000L); Weather.refresh(ctx) } }

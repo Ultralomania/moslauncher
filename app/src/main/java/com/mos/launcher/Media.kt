@@ -9,6 +9,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import androidx.compose.runtime.getValue
@@ -18,7 +19,17 @@ import androidx.compose.runtime.setValue
 /** Needed only so Android lets MOS see media sessions. It ignores the notifications themselves. */
 class MediaListener : NotificationListenerService()
 
-data class NowPlaying(val title: String, val artist: String, val art: Bitmap?, val playing: Boolean, val pkg: String)
+data class NowPlaying(
+    val title: String, val artist: String, val art: Bitmap?, val playing: Boolean, val pkg: String,
+    /** Track length in ms (0 when unknown), and the position the player last reported. */
+    val duration: Long, val position: Long, val positionAt: Long, val speed: Float,
+) {
+    /** Where the track is now, moving on from the last report while it plays. */
+    fun positionNow(): Long {
+        val p = if (playing) position + ((SystemClock.elapsedRealtime() - positionAt) * speed).toLong() else position
+        return if (duration > 0) p.coerceIn(0, duration) else p.coerceAtLeast(0)
+    }
+}
 
 /** What's playing, from the phone's active media sessions, and the controls for it. */
 object Media {
@@ -80,7 +91,12 @@ object Media {
         val art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         if (title.isBlank() && artist.isBlank()) { now = null; return }
-        now = NowPlaying(title, artist, art, c.playbackState?.state == PlaybackState.STATE_PLAYING, c.packageName)
+        val st = c.playbackState
+        now = NowPlaying(
+            title, artist, art, st?.state == PlaybackState.STATE_PLAYING, c.packageName,
+            md.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0),
+            st?.position ?: 0, st?.lastPositionUpdateTime ?: SystemClock.elapsedRealtime(), st?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+        )
     }
 
     fun playPause() {

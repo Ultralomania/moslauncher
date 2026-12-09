@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,7 +78,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             NextEventTile(ui, Modifier.weight(1f).height(172.dp))
-            MediaTile(Modifier.weight(1f).height(172.dp))
+            MediaTile(now, Modifier.weight(1f).height(172.dp))
         }
 
         // Today's tasks, picked from the backlog in Focus. Tap to check one off.
@@ -154,7 +155,7 @@ private fun NextEventTile(ui: Ui, modifier: Modifier) {
 
 /** What's playing, with previous / play-pause / next. Tap the text to open the player. */
 @Composable
-private fun MediaTile(modifier: Modifier) {
+private fun MediaTile(@Suppress("UNUSED_PARAMETER") now: Long, modifier: Modifier) { // now: redraw the time every tick
     val ctx = LocalContext.current
     val np = com.mos.launcher.Media.now
     val allowed = com.mos.launcher.Media.allowed(ctx)
@@ -190,8 +191,21 @@ private fun MediaTile(modifier: Modifier) {
             }
             Column(Modifier.weight(1f)) {
                 Lbl(if (np.playing) "Playing" else "Paused", if (np.playing) accent() else Muted)
-                Txt(np.title, 15.sp, weight = FontWeight.SemiBold, lines = 2)
+                Txt(np.title, 15.sp, weight = FontWeight.SemiBold, lines = 1)
                 if (np.artist.isNotBlank()) Txt(np.artist, 12.sp, Muted, lines = 1)
+            }
+        }
+        // Where in the track you are. Display only, not a seek bar.
+        if (np.duration > 0) {
+            val pos = np.positionNow()
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.fillMaxWidth().height(3.dp).clip(Shape).background(Raised)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / np.duration).coerceIn(0f, 1f)).background(if (np.playing) accent() else Muted))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Txt(clock(pos), 10.sp, Muted, num = true)
+                    Txt(clock(np.duration), 10.sp, Muted, num = true)
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
@@ -200,6 +214,12 @@ private fun MediaTile(modifier: Modifier) {
             MediaBtn(P.NEXT, Modifier.weight(1f)) { com.mos.launcher.Media.next() }
         }
     }
+}
+
+/** 83000 ms -> "1:23", an hour or more -> "1:02:03". */
+private fun clock(ms: Long): String {
+    val s = ms / 1000
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
 @Composable

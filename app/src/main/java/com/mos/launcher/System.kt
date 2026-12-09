@@ -42,6 +42,7 @@ object Sys {
     }
 
     fun forgetIcons() = icons.clear()
+    fun forgetIcon(pkg: String) { icons.remove(pkg) }
 
     /** Opens [pkg], or the unlock screen when it is locked. */
     fun launch(ctx: Context, pkg: String) {

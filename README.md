@@ -7,7 +7,7 @@ Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
 
 - **Home**: clock and date (tap opens your Clock app, long-press for Settings), the weather
   (place, condition, temperature, today's high/low; tap opens your weather app), the next calendar event
-  (tap opens your calendar app), a media tile (what's playing, previous / play-pause / next; tap the title to
+  (tap opens your calendar app), a media tile (what's playing, how far into the track you are, previous / play-pause / next; tap the title to
   open the player),
   today's tasks as a checklist (tap to check off), and pinned apps as icon-only tiles.
 - **Focus**: Pomodoro (a timer only, it locks nothing) with adjustable sessions: presets 25×4, 40×2,
