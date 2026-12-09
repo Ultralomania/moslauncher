@@ -23,6 +23,8 @@ data class NowPlaying(
     val title: String, val artist: String, val art: Bitmap?, val playing: Boolean, val pkg: String,
     /** Track length in ms (0 when unknown), and the position the player last reported. */
     val duration: Long, val position: Long, val positionAt: Long, val speed: Float,
+    /** The player accepts seeking. */
+    val canSeek: Boolean = false,
 ) {
     /** Where the track is now, moving on from the last report while it plays. */
     fun positionNow(): Long {
@@ -96,6 +98,7 @@ object Media {
             title, artist, art, st?.state == PlaybackState.STATE_PLAYING, c.packageName,
             md.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0),
             st?.position ?: 0, st?.lastPositionUpdateTime ?: SystemClock.elapsedRealtime(), st?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+            (st?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L,
         )
     }
 
@@ -105,6 +108,7 @@ object Media {
     }
 
     fun next() { controller?.transportControls?.skipToNext() }
+    fun seek(ms: Long) { controller?.transportControls?.seekTo(ms) }
     fun previous() { controller?.transportControls?.skipToPrevious() }
 
     /** Opens the app that is playing (its own player screen when it offers one). */

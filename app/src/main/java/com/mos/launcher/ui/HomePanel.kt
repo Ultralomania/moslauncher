@@ -11,6 +11,10 @@ import kotlinx.coroutines.launch
 import android.provider.AlarmClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -207,12 +211,44 @@ private fun MediaTile(@Suppress("UNUSED_PARAMETER") now: Long, modifier: Modifie
                 if (np.artist.isNotBlank()) Txt(np.artist, 12.sp, Muted, lines = 1)
             }
         }
-        // Where in the track you are. Display only, not a seek bar.
+        // Where in the track you are. Tap or drag the bar to jump (when the player allows seeking).
         if (np.duration > 0) {
-            val pos = np.positionNow()
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(Shape).background(Raised)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / np.duration).coerceIn(0f, 1f)).background(if (np.playing) accent() else Muted))
+            var drag by remember { mutableStateOf<Float?>(null) }
+            // After a seek, show the target until the player reports the new position.
+            var held by remember { mutableStateOf<Pair<Long, Long>?>(null) } // position to show, until (uptime)
+            val h = held?.takeIf { android.os.SystemClock.uptimeMillis() < it.second }
+            val pos = drag?.let { (it * np.duration).toLong() } ?: h?.first ?: np.positionNow()
+            fun seekTo(f: Float) {
+                val ms = (f.coerceIn(0f, 1f) * np.duration).toLong()
+                com.mos.launcher.Media.seek(ms)
+                held = ms to android.os.SystemClock.uptimeMillis() + 1500
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                var width by remember { mutableStateOf(1) }
+                val seekable = if (!np.canSeek) Modifier else Modifier
+                    .pointerInput(np.duration) {
+                        detectTapGestures { o -> seekTo(o.x / width) }
+                    }
+                    .pointerInput(np.duration) {
+                        // Consumes the horizontal drag, so dragging the bar doesn't turn the page.
+                        detectHorizontalDragGestures(
+                            onDragStart = { o -> drag = (o.x / width).coerceIn(0f, 1f) },
+                            onDragEnd = { drag?.let(::seekTo); drag = null },
+                            onDragCancel = { drag = null },
+                        ) { change, dx ->
+                            change.consume()
+                            drag = ((drag ?: 0f) + dx / width).coerceIn(0f, 1f)
+                        }
+                    }
+                // A 20dp-tall touch area around a thin bar.
+                Box(
+                    Modifier.fillMaxWidth().height(if (np.canSeek) 20.dp else 6.dp)
+                        .onSizeChanged { width = it.width.coerceAtLeast(1) }.then(seekable),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(Modifier.fillMaxWidth().height(if (drag != null) 6.dp else 3.dp).clip(Shape).background(Raised)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / np.duration).coerceIn(0f, 1f)).background(if (np.playing || drag != null) accent() else Muted))
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Txt(clock(pos), 10.sp, Muted, num = true)
