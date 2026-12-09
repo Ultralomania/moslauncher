@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.mos.launcher.Store
 import com.mos.launcher.Sys
 
@@ -206,7 +208,8 @@ fun Field(
 @Composable
 fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onDismiss) {
     Column(
-        Modifier.fillMaxWidth().clip(Shape).background(TileC).border(1.dp, Edge, Shape).padding(16.dp),
+        Modifier.fillMaxWidth().clip(Shape).background(TileC).border(1.dp, Edge, Shape)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )

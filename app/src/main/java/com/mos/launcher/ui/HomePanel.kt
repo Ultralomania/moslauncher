@@ -1,6 +1,13 @@
 package com.mos.launcher.ui
 
 import android.content.Intent
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.rememberCoroutineScope
+import com.mos.launcher.Weather
+import kotlinx.coroutines.launch
 import android.provider.AlarmClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,14 +59,16 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
             .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(Gap),
     ) {
-        // Clock and date. Tap: alarms. Long-press: launcher settings.
-        Tile(
-            Modifier.fillMaxWidth().height(164.dp),
-            onClick = { Sys.openClock(ctx) },
-            onLong = { settings = true },
-        ) {
-            Lbl("${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${t.dayOfMonth} ${t.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}")
-            Txt("%02d:%02d".format(t.hour, t.minute), 92.sp, weight = FontWeight.Medium, num = true, spacing = (-3).sp, lineHeight = 88.sp, lines = 1)
+        // Clock and date (tap: Clock app, long-press: launcher settings), weather on the right.
+        Box(Modifier.fillMaxWidth().height(164.dp).clip(Shape).background(TileC)) {
+            Column(
+                Modifier.fillMaxSize().press({ Sys.openClock(ctx) }, { settings = true }).padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Lbl("${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${t.dayOfMonth} ${t.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}")
+                Txt("%02d:%02d".format(t.hour, t.minute), 92.sp, weight = FontWeight.Medium, num = true, spacing = (-3).sp, lineHeight = 88.sp, lines = 1)
+            }
+            WeatherBlock(Modifier.align(Alignment.BottomEnd))
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
@@ -201,6 +210,43 @@ private fun TodayTile(goFocus: () -> Unit) {
                 t.due?.let { due ->
                     if (!t.done) Txt("Due " + dueLabel(due, today).lowercase(), 11.sp, if (due <= today) accent() else Muted, num = true, lines = 1)
                 }
+            }
+        }
+    }
+}
+
+/** Temperature, condition, high and low. Tap: the phone's weather app. Long-press: refresh. */
+@Composable
+private fun WeatherBlock(modifier: Modifier) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) scope.launch { Weather.refresh(ctx, force = true) }
+    }
+    val wx = Weather.now
+    Column(
+        modifier.clip(Shape)
+            .press(
+                {
+                    if (!Weather.ready(ctx)) ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    else if (!Weather.openApp(ctx)) scope.launch { Weather.refresh(ctx, force = true) }
+                },
+                { scope.launch { Weather.refresh(ctx, force = true) } },
+            )
+            .padding(14.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        when {
+            !Weather.ready(ctx) -> {
+                Txt("Weather", 13.sp, weight = FontWeight.Medium)
+                Txt("Tap to allow location", 11.sp, Muted)
+            }
+            wx == null -> Txt("—°", 40.sp, Muted, FontWeight.Medium)
+            else -> {
+                Txt(listOf(wx.place, Weather.describe(wx.code)).filter { it.isNotBlank() }.joinToString(" · "), 11.sp, Muted, lines = 1, modifier = Modifier.widthIn(max = 130.dp))
+                Txt("${wx.temp}°", 40.sp, weight = FontWeight.Medium, num = true, lineHeight = 40.sp, lines = 1)
+                Txt("H ${wx.hi}°  L ${wx.lo}°", 12.sp, Muted, num = true, lines = 1)
             }
         }
     }

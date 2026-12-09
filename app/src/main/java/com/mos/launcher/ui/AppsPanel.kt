@@ -21,6 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,6 +40,13 @@ import com.mos.launcher.Sys
 @Composable
 fun AppsPanel(ui: Ui) {
     val ctx = LocalContext.current
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    // The search box can only take focus after a tap. Otherwise Android hands focus to it
+    // (and opens the keyboard) every time you come back to the launcher from an app.
+    var searching by remember { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(searching) { if (searching) { searchFocus.requestFocus(); keyboard?.show() } }
     var query by remember { mutableStateOf("") }
     var actionsFor by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Category?>(null) }
@@ -52,10 +67,17 @@ fun AppsPanel(ui: Ui) {
             .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(Gap),
     ) {
-        Field(
-            query, { query = it }, "Search apps", Modifier.fillMaxWidth(), bg = TileC, border = TileC, height = 48.dp, size = 15.sp,
-            onDone = { shown.firstOrNull()?.let { Sys.launch(ctx, it.pkg); query = "" } },
-        )
+        Box(Modifier.fillMaxWidth()) {
+            Field(
+                query, { query = it }, "Search apps",
+                Modifier.fillMaxWidth().focusRequester(searchFocus)
+                    .focusProperties { canFocus = searching }
+                    .onFocusChanged { if (!it.isFocused) searching = false },
+                bg = TileC, border = TileC, height = 48.dp, size = 15.sp,
+                onDone = { shown.firstOrNull()?.let { focus.clearFocus(true); query = ""; Sys.launch(ctx, it.pkg) } },
+            )
+            if (!searching) Box(Modifier.matchParentSize().press({ searching = true }))
+        }
         groups.forEach { (cat, apps) ->
             if (apps.isEmpty() && (q.isNotEmpty() || cat == null)) return@forEach
             Column(
@@ -75,7 +97,7 @@ fun AppsPanel(ui: Ui) {
                     mod.height(76.dp).clip(Shape)
                         .background(if (locked) Color(0xFF0A0A0A) else TileC)
                         .border(1.dp, if (locked) Color(0xFF232323) else Color.Transparent, Shape)
-                        .press({ Sys.launch(ctx, app.pkg) }, { actionsFor = app.pkg })
+                        .press({ focus.clearFocus(true); query = ""; Sys.launch(ctx, app.pkg) }, { actionsFor = app.pkg })
                         .padding(10.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {

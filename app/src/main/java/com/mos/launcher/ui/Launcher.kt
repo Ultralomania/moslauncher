@@ -1,7 +1,8 @@
 package com.mos.launcher.ui
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +44,7 @@ import com.mos.launcher.Ev
 import com.mos.launcher.Pomodoro
 import com.mos.launcher.Store
 import com.mos.launcher.Sys
+import com.mos.launcher.Weather
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,6 +59,7 @@ class Ui {
     var toastUntil by mutableLongStateOf(0L)
     var resumes by mutableIntStateOf(0)
     var homeRequests by mutableIntStateOf(0)
+    var homeAnimate = false
 
     fun say(text: String, ms: Long = 2500) {
         toast = text
@@ -69,6 +75,7 @@ class Ui {
         apps = a
         events = e
         Store.seed(ctx, a)
+        Weather.refresh(ctx)
     }
 
     suspend fun reloadEvents(ctx: Context) {
@@ -86,9 +93,18 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     fun go(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
 
-    LaunchedEffect(ui.resumes) { ui.reload(ctx) }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Coming back from an app must not reopen the keyboard for a search box that still had focus.
+    LaunchedEffect(ui.resumes) { focus.clearFocus(true); keyboard?.hide(); ui.reload(ctx) }
+    // Leaving the Apps panel also drops the search focus.
+    LaunchedEffect(Unit) { snapshotFlow { pager.currentPage }.collect { focus.clearFocus(true); keyboard?.hide() } }
     LaunchedEffect(Store.hideStatus) { applyStatusBar() }
-    LaunchedEffect(ui.homeRequests) { if (ui.homeRequests > 0) pager.animateScrollToPage(0) }
+    LaunchedEffect(ui.homeRequests) {
+        if (ui.homeRequests > 0) { if (ui.homeAnimate) pager.animateScrollToPage(0) else pager.scrollToPage(0) }
+    }
+    // Weather refreshes itself at most every 30 minutes; check every 10.
+    LaunchedEffect(Unit) { while (true) { delay(10 * 60_000L); Weather.refresh(ctx) } }
     LaunchedEffect(Unit) {
         while (true) {
             ui.now = System.currentTimeMillis()
@@ -96,10 +112,18 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
             delay(500)
         }
     }
-    // With gesture navigation, a swipe that starts at the screen edge is Android's Back gesture.
-    // Back used to jump to Home, so an edge swipe from Focus toward Apps landed on Home instead.
-    // Back now does nothing here; the Home button still returns to the Home panel.
-    BackHandler(enabled = true) {}
+    // With gesture navigation, a swipe that starts at the screen edge is Android's Back gesture,
+    // not a page swipe. Back used to jump to Home, so an edge swipe from Focus toward Apps
+    // landed on Home. Now an edge swipe turns the page the way your finger moved: from the
+    // right edge to the next panel, from the left edge to the previous one. Button Back does nothing.
+    PredictiveBackHandler(enabled = true) { events ->
+        var edge = -1
+        events.collect { edge = it.swipeEdge }
+        when (edge) {
+            BackEventCompat.EDGE_RIGHT -> go((pager.currentPage + 1).coerceAtMost(2))
+            BackEventCompat.EDGE_LEFT -> go((pager.currentPage - 1).coerceAtLeast(0))
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Bg, primary = accent())) {
         Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().displayCutoutPadding().imePadding()) {

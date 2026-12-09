@@ -30,18 +30,36 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        val returning = hasFocus && !this.hasFocus && justResumed()
+        this.hasFocus = hasFocus
         if (hasFocus) applyStatusBar()
+        // Android restores the keyboard of a text box that had focus when you left; we don't want it back.
+        if (returning) window.decorView.post {
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
     }
 
+    private var resumedAt = 0L
+    /** Focus also comes back when one of our own sheets closes; only act right after coming back. */
+    private fun justResumed() = System.currentTimeMillis() - resumedAt < 3000
+
     override fun onResume() {
+        resumedAt = System.currentTimeMillis()
         super.onResume()
         ui.resumes++
         applyStatusBar()
     }
 
-    /** Pressing Home while the launcher is open goes back to the Home panel. */
+    private var hasFocus = false
+
+    /**
+     * Home goes back to the Home panel. Pressed while the launcher is in front, it slides there.
+     * Arriving from an app or the lock screen, it jumps there at once, before you can see it,
+     * so a slide can't still be running (and drag you back to Home) once you start swiping.
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        ui.homeAnimate = hasFocus
         ui.homeRequests++
     }
 }

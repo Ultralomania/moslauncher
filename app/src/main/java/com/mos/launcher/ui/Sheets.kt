@@ -176,6 +176,27 @@ fun SettingsSheet(ui: Ui, onDismiss: () -> Unit) {
         PermRow("App locks (accessibility)", Sys.hasBlocker(ctx)) { Sys.openSettings(ctx, Settings.ACTION_ACCESSIBILITY_SETTINGS) }
         PermRow("Usage access", Sys.hasUsageAccess(ctx)) { Sys.openSettings(ctx, Settings.ACTION_USAGE_ACCESS_SETTINGS) }
         PermRow("Calendar", Sys.hasCalendar(ctx)) { ask.launch(Manifest.permission.READ_CALENDAR) }
+        val askLoc = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            if (ok) scope.launch { com.mos.launcher.Weather.refresh(ctx, force = true) }
+        }
+        PermRow("Location (weather)", com.mos.launcher.Weather.hasPermission(ctx)) { askLoc.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        var city by remember { mutableStateOf(com.mos.launcher.Weather.city(ctx)) }
+        var cityNote by remember { mutableStateOf("") }
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        val setCity: () -> Unit = {
+            focus.clearFocus(true)
+            scope.launch {
+                val ok = com.mos.launcher.Weather.setCity(ctx, city)
+                city = com.mos.launcher.Weather.city(ctx)
+                cityNote = if (!ok) "Couldn't find that place." else if (city.isEmpty()) "Using your location." else "Weather for $city."
+            }
+        }
+        Lbl("Weather place")
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap), verticalAlignment = Alignment.CenterVertically) {
+            Field(city, { city = it }, "Use my location", Modifier.weight(1f), onDone = setCity)
+            Btn("Set", height = 44.dp, size = 13.sp, onClick = setCity)
+        }
+        if (cityNote.isNotEmpty()) Txt(cityNote, 12.sp, Muted)
         Btn("Done", Modifier.fillMaxWidth(), bg = accent(), fg = Color.Black, weight = FontWeight.SemiBold) { onDismiss() }
     }
 }
