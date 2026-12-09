@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
 
 ## Panels (swipe, or tap the bottom tiles)
 
-- **Home**: clock and date (tap opens your Clock app, long-press for Settings), the weather
+- **Home**: clock, date and battery % (orange while charging, red at 15% or less; tap opens your Clock app, long-press for Settings), the weather
   (place, condition, temperature, today's high/low; tap opens your weather app), the next calendar event
   (tap opens your calendar app), a media tile (what's playing, how far into the track you are, previous / play-pause / next; tap the title to
   open the player),

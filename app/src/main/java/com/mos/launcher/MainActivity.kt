@@ -79,14 +79,29 @@ class MainActivity : ComponentActivity() {
     /** Focus also comes back when one of our own sheets closes; only act right after coming back. */
     private fun justResumed() = System.currentTimeMillis() - resumedAt < 3000
 
+    /** Battery level, followed only while the launcher is on screen. */
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            if (level >= 0 && scale > 0) ui.battery = level * 100 / scale
+            ui.charging = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1).let {
+                it == android.os.BatteryManager.BATTERY_STATUS_CHARGING || it == android.os.BatteryManager.BATTERY_STATUS_FULL
+            }
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         inFront = false
+        runCatching { unregisterReceiver(batteryReceiver) }
     }
 
     override fun onResume() {
         resumedAt = System.currentTimeMillis()
         inFront = true
+        // Sticky broadcast: registering also delivers the current level right away.
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         Media.start(this)
         super.onResume()
         ui.resumes++

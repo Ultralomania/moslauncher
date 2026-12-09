@@ -64,6 +64,9 @@ class Ui {
     var homeRequests by mutableIntStateOf(0)
     var homeAnimate = false
     var settings by mutableStateOf(false)
+    /** Battery level in percent (-1 = unknown) and whether it is charging. */
+    var battery by mutableIntStateOf(-1)
+    var charging by mutableStateOf(false)
     /** The task being added or edited in the full-screen task window, or null when it is closed. */
     var taskEdit by mutableStateOf<TaskEdit?>(null)
 
