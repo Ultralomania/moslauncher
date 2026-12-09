@@ -90,6 +90,17 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
                 }
                 Toggle("Monochrome icons", Store.mono) { Store.putMono(!Store.mono) }
                 Toggle("Hide status bar", Store.hideStatus) { Store.putHideStatus(!Store.hideStatus) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Txt("Theme", 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                        listOf("Glass" to true, "Solid" to false).forEach { (label, v) ->
+                            val on = Store.glass == v
+                            Btn(label, Modifier.width(72.dp), height = 36.dp, size = 13.sp,
+                                bg = if (on) Color.White else Raised, fg = if (on) Color.Black else Color.White) { Store.putGlass(v) }
+                        }
+                    }
+                }
+                Toggle("Show app names in Apps", Store.appNames) { Store.putAppNames(!Store.appNames) }
             }
 
             Section("Pomodoro") {

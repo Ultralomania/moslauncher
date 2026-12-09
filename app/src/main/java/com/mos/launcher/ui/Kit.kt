@@ -28,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
@@ -60,7 +62,37 @@ val Muted = Color(0xFF8F8F8F)
 val Hair = Color(0xFF242424)
 val Edge = Color(0xFF2E2E2E)
 val Gap = 6.dp
-val Shape = RoundedCornerShape(4.dp)
+private val SolidShape = RoundedCornerShape(4.dp)
+private val GlassTile = RoundedCornerShape(20.dp)
+private val GlassSmall = RoundedCornerShape(14.dp)
+
+/** Tile corners: 20dp in the glass theme, 4dp in the solid one. */
+val Shape: androidx.compose.ui.graphics.Shape get() = if (Store.glass) GlassTile else SolidShape
+/** Buttons, chips, fields and app tiles: 14dp in glass, 4dp in solid. */
+val SmallShape: androidx.compose.ui.graphics.Shape get() = if (Store.glass) GlassSmall else SolidShape
+
+// Liquid glass on pure black: a faint white wash that is brighter at the top left, and a rim
+// that is bright along the top edge and fades down the sides (the specular highlight).
+// Plain gradients, no live blur, so it costs no more to draw than the solid look.
+private val GlassWash = Brush.linearGradient(
+    0f to Color.White.copy(alpha = 0.15f), 0.45f to Color.White.copy(alpha = 0.05f), 1f to Color.White.copy(alpha = 0.08f),
+    start = Offset(0f, 0f), end = Offset(600f, 1100f),
+)
+private val GlassRaised = SolidColor(Color.White.copy(alpha = 0.12f))
+private val GlassRim = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.34f), 0.18f to Color.White.copy(alpha = 0.12f), 1f to Color.White.copy(alpha = 0.06f),
+)
+
+/**
+ * The background of a tile or button in the current theme. In glass, the two greys ([TileC] and
+ * [Raised]) become frosted glass with a lit rim; any other colour (accent, white, black) stays solid.
+ */
+fun Modifier.surface(bg: Color = TileC, shape: androidx.compose.ui.graphics.Shape = Shape): Modifier = when {
+    !Store.glass -> clip(shape).background(bg, shape)
+    bg == TileC -> clip(shape).background(GlassWash, shape).border(1.dp, GlassRim, shape)
+    bg == Raised -> clip(shape).background(GlassRaised, shape).border(1.dp, GlassRim, shape)
+    else -> clip(shape).background(bg, shape)
+}
 
 fun accent() = Color(Store.accent)
 
@@ -144,7 +176,7 @@ fun Tile(
     arrangement: Arrangement.Vertical = Arrangement.SpaceBetween,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
-    modifier.clip(Shape).background(bg).press(onClick, onLong).padding(pad),
+    modifier.surface(bg).press(onClick, onLong).padding(pad),
     verticalArrangement = arrangement,
     content = content,
 )
@@ -162,7 +194,7 @@ fun Btn(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) = Box(
-    modifier.height(height).clip(Shape).background(bg).let { if (enabled) it.press(onClick) else it }
+    modifier.height(height).surface(bg, SmallShape).let { if (enabled) it.press(onClick) else it }
         .padding(horizontal = 10.dp),
     contentAlignment = Alignment.Center,
 ) { Txt(text, size, fg, weight, lines = 1) }
@@ -195,7 +227,7 @@ fun Field(
 ) = BasicTextField(
     value = value,
     onValueChange = onChange,
-    modifier = modifier.height(height).clip(Shape).background(bg).border(1.dp, border, Shape),
+    modifier = modifier.height(height).clip(SmallShape).background(bg).border(1.dp, border, SmallShape),
     singleLine = true,
     textStyle = TextStyle(color = Color.White, fontSize = size),
     cursorBrush = SolidColor(accent()),
@@ -213,7 +245,8 @@ fun Field(
 @Composable
 fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onDismiss) {
     Column(
-        Modifier.fillMaxWidth().clip(Shape).background(TileC).border(1.dp, Edge, Shape)
+        // Over the dimmed launcher a translucent sheet would be murky, so glass sheets get a solid base.
+        Modifier.fillMaxWidth().clip(Shape).background(Color(0xFF0E0E0E)).surface().let { if (Store.glass) it else it.border(1.dp, Edge, Shape) }
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,

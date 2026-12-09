@@ -69,7 +69,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(Gap),
     ) {
         // Clock and date (tap: Clock app, long-press: launcher settings), weather on the right.
-        Box(Modifier.fillMaxWidth().height(164.dp).clip(Shape).background(TileC)) {
+        Box(Modifier.fillMaxWidth().height(164.dp).surface()) {
             Column(
                 Modifier.fillMaxSize().press({ Sys.openClock(ctx) }, { ui.settings = true }).padding(14.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
@@ -111,9 +111,9 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
             val end = Store.lockEnd(pkg, now)
             val locked = end > 0
             Column(
-                mod.height(80.dp).clip(Shape)
-                    .background(if (locked) Color(0xFF0A0A0A) else TileC)
-                    .border(1.dp, if (locked) Color(0xFF232323) else Color.Transparent, Shape)
+                mod.height(80.dp)
+                    .surface(if (locked) Color(0xFF0A0A0A) else TileC, SmallShape)
+                    .border(1.dp, if (locked) Color(0xFF232323) else Color.Transparent, SmallShape)
                     .press({ Sys.launch(ctx, pkg) }, { actionsFor = pkg }),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -176,7 +176,7 @@ private fun MediaTile(@Suppress("UNUSED_PARAMETER") now: Long, modifier: Modifie
     val np = com.mos.launcher.Media.now
     val allowed = com.mos.launcher.Media.allowed(ctx)
     Column(
-        modifier.clip(Shape).background(TileC).padding(14.dp),
+        modifier.surface().padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         if (!allowed || np == null) {
@@ -200,7 +200,7 @@ private fun MediaTile(@Suppress("UNUSED_PARAMETER") now: Long, modifier: Modifie
             np.art?.let { bmp ->
                 androidx.compose.foundation.Image(
                     bmp.asImageBitmap(), null,
-                    Modifier.size(44.dp).clip(Shape),
+                    Modifier.size(44.dp).clip(SmallShape),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     colorFilter = if (Store.mono) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
                 )
@@ -272,7 +272,7 @@ private fun clock(ms: Long): String {
 
 @Composable
 private fun MediaBtn(path: String, modifier: Modifier, main: Boolean = false, onClick: () -> Unit) = Box(
-    modifier.height(40.dp).clip(Shape).background(if (main) Color.White else Raised).press(onClick),
+    modifier.height(40.dp).surface(if (main) Color.White else Raised, SmallShape).press(onClick),
     contentAlignment = Alignment.Center,
 ) { Ico(path, 18.dp, if (main) Color.Black else Color.White, 2.2f) }
 

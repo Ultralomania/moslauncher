@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -157,7 +158,7 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
                         val cur = pager.currentPage == i
                         Box(
                             Modifier.weight(1f).height(48.dp)
-                                .background(if (cur) TileC else Bg, Shape)
+                                .clip(SmallShape).then(if (cur) Modifier.surface(TileC, SmallShape) else Modifier)
                                 .press({ go(i) }),
                             contentAlignment = Alignment.Center,
                         ) {

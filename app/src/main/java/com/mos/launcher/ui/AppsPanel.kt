@@ -98,15 +98,23 @@ fun AppsPanel(ui: Ui) {
             Grid(apps) { app, mod ->
                 val end = Store.lockEnd(app.pkg, now)
                 val locked = end > 0
+                val names = Store.appNames
                 Column(
-                    mod.height(76.dp).clip(Shape)
-                        .background(if (locked) Color(0xFF0A0A0A) else TileC)
-                        .border(1.dp, if (locked) Color(0xFF232323) else Color.Transparent, Shape)
+                    mod.height(if (names) 76.dp else 64.dp)
+                        .surface(if (locked) Color(0xFF0A0A0A) else TileC, SmallShape)
+                        .border(1.dp, if (locked) Color(0xFF232323) else Color.Transparent, SmallShape)
                         .press({ focus.clearFocus(true); query = ""; Sys.launch(ctx, app.pkg) }, { actionsFor = app.pkg })
                         .padding(10.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = if (names) Arrangement.SpaceBetween else Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    horizontalAlignment = if (names) Alignment.Start else Alignment.CenterHorizontally,
                 ) {
                     val fg = if (locked) Color(0xFF7A7A7A) else Color.White
+                    if (!names) {
+                        // Icons only, like Home. A locked app shows its own countdown under a dimmed icon.
+                        AppIcon(app.pkg, 28.dp, if (locked) 0.35f else 1f)
+                        if (locked) Txt(countdown(end, now), 10.sp, fg, num = true, lines = 1)
+                        return@Column
+                    }
                     if (locked) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Ico(P.LOCK, 13.dp, fg, 2f)

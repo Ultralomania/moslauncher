@@ -124,6 +124,10 @@ object Store {
     var mono by mutableStateOf(true); private set
     var hideStatus by mutableStateOf(true); private set
     /** Pomodoro phase-end alert: sound, which tone ("" = default notification sound), vibration. */
+    /** Liquid glass tiles (default) or the original solid ones. */
+    var glass by mutableStateOf(true); private set
+    /** App names under the icons in the Apps panel. */
+    var appNames by mutableStateOf(true); private set
     var pomoSound by mutableStateOf(true); private set
     var pomoTone by mutableStateOf(""); private set
     var pomoVibrate by mutableStateOf(true); private set
@@ -195,6 +199,8 @@ object Store {
     fun putMono(m: Boolean) { mono = m; save() }
     fun putHideStatus(h: Boolean) { hideStatus = h; save() }
     fun putPomoSound(on: Boolean) { pomoSound = on; save() }
+    fun putGlass(on: Boolean) { glass = on; save() }
+    fun putAppNames(on: Boolean) { appNames = on; save() }
     fun putPomoTone(uri: String) { pomoTone = uri; save() }
     fun putPomoVibrate(on: Boolean) { pomoVibrate = on; save() }
     /** Hidden apps have no category (and so no lock); unhiding puts them in "Other". */
@@ -272,6 +278,8 @@ object Store {
             .putBoolean("mono", mono)
             .putBoolean("hideStatus", hideStatus)
             .putBoolean("pomoSound", pomoSound)
+            .putBoolean("glass", glass)
+            .putBoolean("appNames", appNames)
             .putString("pomoTone", pomoTone)
             .putBoolean("pomoVibrate", pomoVibrate)
             .putString("hidden", JSONArray(hidden.toList()).toString())
@@ -299,6 +307,8 @@ object Store {
             mono = p.getBoolean("mono", true)
             hideStatus = p.getBoolean("hideStatus", true)
             pomoSound = p.getBoolean("pomoSound", true)
+            glass = p.getBoolean("glass", true)
+            appNames = p.getBoolean("appNames", true)
             pomoTone = p.getString("pomoTone", "") ?: ""
             pomoVibrate = p.getBoolean("pomoVibrate", true)
             hidden = JSONArray(p.getString("hidden", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }

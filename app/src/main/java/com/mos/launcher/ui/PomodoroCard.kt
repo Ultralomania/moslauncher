@@ -99,7 +99,7 @@ fun PomodoroCard(now: Long) {
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                         Box(
-                            Modifier.fillMaxWidth().fillMaxHeight((sec / top).coerceIn(0.03f, 1f)).clip(Shape)
+                            Modifier.fillMaxWidth().fillMaxHeight((sec / top).coerceIn(0.03f, 1f)).clip(BarShape)
                                 .background(if (sec >= goalSec) accent() else if (day > today) Color(0xFF1C1C1C) else Color(0xFF3A3A3A))
                         )
                     }
@@ -119,3 +119,5 @@ private fun Stat(label: String, value: String, modifier: Modifier, color: Color 
     Txt(label.uppercase(), 10.sp, Muted, spacing = 0.8.sp, lines = 1)
     Txt(value, 18.sp, color, FontWeight.Medium, num = true, lines = 1)
 }
+
+private val BarShape = androidx.compose.foundation.shape.RoundedCornerShape(3.dp)
