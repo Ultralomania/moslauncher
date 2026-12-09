@@ -74,12 +74,18 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
                 Txt("%02d:%02d".format(t.hour, t.minute), 92.sp, weight = FontWeight.Medium, num = true, spacing = (-3).sp, lineHeight = 88.sp, lines = 1)
             }
             WeatherBlock(Modifier.align(Alignment.BottomEnd))
-            // Battery, top right: accent while charging.
-            if (ui.battery >= 0) Lbl(
-                (if (ui.charging) "Charging " else "") + "${ui.battery}%",
-                if (ui.charging) accent() else if (ui.battery <= 15) Color(0xFFE5484D) else Muted,
-                Modifier.align(Alignment.TopEnd).padding(14.dp),
-            )
+            // Battery, top right: a bolt and the accent colour while charging, red when low.
+            if (ui.battery >= 0) {
+                val c = if (ui.charging) accent() else if (ui.battery <= 15) Color(0xFFE5484D) else Color.White
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (ui.charging) Ico(P.BOLT, 18.dp, c, 2f)
+                    Txt("${ui.battery}%", 26.sp, c, FontWeight.Medium, num = true, lines = 1)
+                }
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
