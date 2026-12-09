@@ -77,6 +77,16 @@ object Sys {
         )
     }
 
+    /** Opens the phone's calendar app at the given time, or just the calendar app. */
+    fun openCalendar(ctx: Context, at: Long) {
+        val uri = CalendarContract.CONTENT_URI.buildUpon().appendPath("time").also { ContentUris.appendId(it, at) }.build()
+        val tries = listOf(
+            Intent(Intent.ACTION_VIEW, uri),
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR),
+        )
+        for (i in tries) if (runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+
     fun goHome(ctx: Context) {
         ctx.startActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

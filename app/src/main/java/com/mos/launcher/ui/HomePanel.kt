@@ -51,7 +51,6 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
     val ctx = LocalContext.current
     val now = ui.now
     val t = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
-    var settings by remember { mutableStateOf(false) }
     var actionsFor by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -62,7 +61,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         // Clock and date (tap: Clock app, long-press: launcher settings), weather on the right.
         Box(Modifier.fillMaxWidth().height(164.dp).clip(Shape).background(TileC)) {
             Column(
-                Modifier.fillMaxSize().press({ Sys.openClock(ctx) }, { settings = true }).padding(14.dp),
+                Modifier.fillMaxSize().press({ Sys.openClock(ctx) }, { ui.settings = true }).padding(14.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Lbl("${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${t.dayOfMonth} ${t.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}")
@@ -72,7 +71,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            NextEventTile(ui, Modifier.weight(1f).height(172.dp), goFocus)
+            NextEventTile(ui, Modifier.weight(1f).height(172.dp))
             PomodoroTile(now, Modifier.weight(1f).height(172.dp))
         }
 
@@ -103,20 +102,28 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         }
     }
 
-    if (settings) SettingsSheet(ui) { settings = false }
     actionsFor?.let { p -> AppActionsSheet(ui, p) { actionsFor = null } }
 }
 
 @Composable
-private fun NextEventTile(ui: Ui, modifier: Modifier, goFocus: () -> Unit) {
+private fun NextEventTile(ui: Ui, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val now = ui.now
     val next = ui.events.firstOrNull { !it.allDay && it.end > now }
-    Tile(modifier, onClick = goFocus) {
+    val allowed = Sys.hasCalendar(ctx)
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) scope.launch { ui.reloadEvents(ctx) }
+    }
+    // Tap opens the phone's calendar (at the next event's day), or asks for calendar access first.
+    Tile(modifier, onClick = {
+        if (allowed) Sys.openCalendar(ctx, next?.begin ?: now) else ask.launch(Manifest.permission.READ_CALENDAR)
+    }) {
         if (next == null) {
             Lbl("Next")
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Txt(if (Sys.hasCalendar(LocalContext.current)) "Nothing scheduled" else "Calendar off", 15.sp, weight = FontWeight.SemiBold)
-                Txt(if (Sys.hasCalendar(LocalContext.current)) "Good day for deep work." else "Allow it in Focus.", 12.sp, Muted)
+                Txt(if (allowed) "Nothing scheduled" else "Calendar off", 15.sp, weight = FontWeight.SemiBold)
+                Txt(if (allowed) "Tap to open your calendar." else "Tap to allow.", 12.sp, Muted)
             }
         } else {
             val zone = ZoneId.systemDefault()

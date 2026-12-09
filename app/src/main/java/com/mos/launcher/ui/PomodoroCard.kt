@@ -47,7 +47,6 @@ fun PomodoroCard(now: Long) {
     val cfg = Store.cfg
     val rem = Pomodoro.remaining(p, now)
     val len = Pomodoro.length(p.phase)
-    var editing by remember { mutableStateOf(false) }
 
     val today = LocalDate.now().toEpochDay()
     val todaySec = Pomodoro.daySec(today, now)
@@ -70,16 +69,6 @@ fun PomodoroCard(now: Long) {
             ) { Pomodoro.toggle(System.currentTimeMillis()) }
             Btn("Reset", Modifier.weight(1f)) { Pomodoro.reset(System.currentTimeMillis()) }
             Btn("Skip", Modifier.weight(1f)) { Pomodoro.skip(System.currentTimeMillis()) }
-        }
-
-        // Session setup: tap to change lengths, rounds and the daily goal.
-        Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(Shape).background(Bg).press({ editing = true }).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Txt("Session  ${cfg.label()} min", 14.sp, num = true)
-            Txt("Edit", 13.sp, accent(), FontWeight.SemiBold)
         }
 
         // Today, this week, streak.
@@ -120,7 +109,6 @@ fun PomodoroCard(now: Long) {
         }
     }
 
-    if (editing) SessionSheet { editing = false }
 }
 
 @Composable
@@ -130,46 +118,4 @@ private fun Stat(label: String, value: String, modifier: Modifier, color: Color 
 ) {
     Txt(label.uppercase(), 10.sp, Muted, spacing = 0.8.sp, lines = 1)
     Txt(value, 18.sp, color, FontWeight.Medium, num = true, lines = 1)
-}
-
-/** Presets plus custom focus/break lengths, rounds and the daily goal. */
-@Composable
-private fun SessionSheet(onDismiss: () -> Unit) {
-    var c by remember { mutableStateOf(Store.cfg) }
-    Sheet(onDismiss) {
-        Txt("Session", 17.sp, weight = FontWeight.SemiBold)
-        Lbl("Presets")
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            PRESETS.forEach { pr ->
-                val on = c.focusMin == pr.focusMin && c.breakMin == pr.breakMin && c.rounds == pr.rounds
-                Btn("${pr.focusMin}×${pr.rounds}", Modifier.weight(1f), height = 40.dp, size = 13.sp,
-                    bg = if (on) Color.White else Raised, fg = if (on) Color.Black else Color.White) {
-                    c = pr.copy(goalMin = c.goalMin)
-                }
-            }
-        }
-        Stepper("Focus", "${c.focusMin} min") { d -> c = c.copy(focusMin = (c.focusMin + d * 5).coerceIn(5, 180)) }
-        Stepper("Break", "${c.breakMin} min") { d -> c = c.copy(breakMin = (c.breakMin + d).coerceIn(1, 60)) }
-        Stepper("Rounds", "${c.rounds}") { d -> c = c.copy(rounds = (c.rounds + d).coerceIn(1, 12)) }
-        Stepper("Daily goal", dur(c.goalMin * 60)) { d -> c = c.copy(goalMin = (c.goalMin + d * 15).coerceIn(15, 960)) }
-        if (Store.pomo.running) Txt("The new lengths start with the next phase.", 12.sp, Muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            Btn("Cancel", Modifier.weight(1f), bg = Bg) { onDismiss() }
-            Btn("Save", Modifier.weight(1f), bg = accent(), fg = Color.Black, weight = FontWeight.SemiBold) {
-                Pomodoro.apply(c); onDismiss()
-            }
-        }
-    }
-}
-
-@Composable
-private fun Stepper(label: String, value: String, step: (Int) -> Unit) = Row(
-    Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(Gap),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Txt(label, 14.sp, modifier = Modifier.weight(1f))
-    Btn("−", Modifier.width(44.dp), height = 40.dp, size = 18.sp) { step(-1) }
-    Box(Modifier.width(76.dp), contentAlignment = Alignment.Center) { Txt(value, 15.sp, weight = FontWeight.Medium, num = true, lines = 1) }
-    Btn("+", Modifier.width(44.dp), height = 40.dp, size = 18.sp) { step(1) }
 }

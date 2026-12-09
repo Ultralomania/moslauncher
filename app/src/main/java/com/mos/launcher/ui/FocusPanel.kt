@@ -59,7 +59,6 @@ fun FocusPanel(ui: Ui) {
     ) {
         PomodoroCard(ui.now)
         TasksCard()
-        CalendarCard(ui)
     }
 }
 
@@ -205,78 +204,3 @@ private fun IconBtn(path: String, label: String, onClick: () -> Unit) = Box(
     Modifier.size(44.dp).clip(Shape).background(Raised).press(onClick),
     contentAlignment = Alignment.Center,
 ) { Ico(path, 18.dp, Color.White, 2f) }
-
-@Composable
-private fun CalendarCard(ui: Ui) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var day by remember { mutableIntStateOf(0) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) scope.launch { ui.reloadEvents(ctx) }
-    }
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
-
-    Tile(Modifier.fillMaxWidth(), pad = 16.dp, arrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Lbl("Calendar")
-            Lbl(today.month.getDisplayName(TextStyle.FULL, Locale.getDefault()) + " " + today.year)
-        }
-        if (!Sys.hasCalendar(ctx)) {
-            Txt("MOS reads your phone's calendar to show your agenda here.", 13.sp, Muted)
-            Btn("Allow calendar access", Modifier.fillMaxWidth()) { ask.launch(Manifest.permission.READ_CALENDAR) }
-            return@Tile
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            (0 until 5).forEach { i ->
-                val d = today.plusDays(i.toLong())
-                val on = day == i
-                Column(
-                    Modifier.weight(1f).height(54.dp).clip(Shape).background(if (on) Color.White else Bg).press({ day = i }),
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val fg = if (on) Color.Black else Color.White
-                    Txt((if (i == 0) "Today" else d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())).uppercase(), 10.sp, fg, spacing = 0.6.sp)
-                    Txt("${d.dayOfMonth}", 18.sp, fg, FontWeight.Medium, num = true)
-                }
-            }
-        }
-        val target = today.plusDays(day.toLong())
-        val now = ui.now
-        val list = ui.events.filter { e ->
-            if (e.allDay) {
-                val s = Instant.ofEpochMilli(e.begin).atZone(ZoneOffset.UTC).toLocalDate()
-                val en = Instant.ofEpochMilli(e.end - 1).atZone(ZoneOffset.UTC).toLocalDate()
-                !target.isBefore(s) && !target.isAfter(en)
-            } else {
-                val s = Instant.ofEpochMilli(e.begin).atZone(zone).toLocalDate()
-                val en = Instant.ofEpochMilli(e.end - 1).atZone(zone).toLocalDate()
-                !target.isBefore(s) && !target.isAfter(en)
-            }
-        }
-        Column {
-            if (list.isEmpty()) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
-                Txt("Nothing scheduled. Good day for deep work.", 13.sp, Muted, modifier = Modifier.padding(vertical = 10.dp))
-            }
-            list.forEach { e ->
-                val isNow = day == 0 && !e.allDay && e.begin <= now && now < e.end
-                val past = day == 0 && !e.allDay && e.end <= now
-                val start = Instant.ofEpochMilli(e.begin).atZone(zone)
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val c = if (past) Muted else Color.White
-                    Txt(if (e.allDay) "All day" else "%02d:%02d".format(start.hour, start.minute), 14.sp, c, num = true, modifier = Modifier.width(52.dp), lines = 1)
-                    Txt(e.title, 14.sp, c, modifier = Modifier.weight(1f), lines = 2)
-                    val tag = if (isNow) "Now" else if (past) "Done" else e.location
-                    if (tag.isNotBlank()) Txt(tag, 11.sp, if (isNow) accent() else Muted, lines = 1, modifier = Modifier.width(80.dp))
-                }
-            }
-        }
-    }
-}

@@ -115,6 +115,7 @@ fun AppsPanel(ui: Ui) {
             }
         }
         Btn("+ New category", Modifier.fillMaxWidth().padding(top = 12.dp), bg = TileC, fg = Muted) { creating = true }
+        Btn("Settings", Modifier.fillMaxWidth(), bg = Bg, fg = Muted, size = 13.sp) { ui.settings = true }
     }
 
     actionsFor?.let { p -> AppActionsSheet(ui, p) { actionsFor = null } }
