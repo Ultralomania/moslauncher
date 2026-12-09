@@ -50,6 +50,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A task opened in the task window: null [task] means a new one, going into [folder] (0 = top level). */
+data class TaskEdit(val task: com.mos.launcher.TaskNode?, val folder: Long)
+
 /** Screen state that is not saved: the app list, calendar, the clock and the toast. */
 class Ui {
     var apps by mutableStateOf(listOf<AppInfo>())
@@ -61,6 +64,8 @@ class Ui {
     var homeRequests by mutableIntStateOf(0)
     var homeAnimate = false
     var settings by mutableStateOf(false)
+    /** The task being added or edited in the full-screen task window, or null when it is closed. */
+    var taskEdit by mutableStateOf<TaskEdit?>(null)
 
     fun say(text: String, ms: Long = 2500) {
         toast = text
@@ -102,7 +107,7 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
     LaunchedEffect(Unit) { snapshotFlow { pager.currentPage }.collect { focus.clearFocus(true); keyboard?.hide() } }
     LaunchedEffect(Store.hideStatus) { applyStatusBar() }
     LaunchedEffect(ui.homeRequests) {
-        if (ui.homeRequests > 0) ui.settings = false
+        if (ui.homeRequests > 0) { ui.settings = false; ui.taskEdit = null }
         if (ui.homeRequests > 0) { if (ui.homeAnimate) pager.animateScrollToPage(0) else pager.scrollToPage(0) }
     }
     // Weather refreshes itself at most every 30 minutes; check every 10.
@@ -162,6 +167,7 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
             Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(200.dp).systemGestureExclusion())
             Box(Modifier.align(Alignment.CenterEnd).width(28.dp).height(200.dp).systemGestureExclusion())
             if (ui.settings) SettingsScreen(ui) { ui.settings = false }
+            ui.taskEdit?.let { e -> TaskEditor(e) { ui.taskEdit = null } }
             val t = ui.toast
             if (t != null && ui.toastUntil > ui.now) {
                 Box(

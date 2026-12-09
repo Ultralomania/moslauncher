@@ -58,63 +58,36 @@ fun FocusPanel(ui: Ui) {
         verticalArrangement = Arrangement.spacedBy(Gap),
     ) {
         PomodoroCard(ui.now)
-        TasksCard()
+        TasksCard(ui)
     }
 }
 
 @Composable
-private fun TasksCard() {
-    var draft by remember { mutableStateOf("") }
+private fun TasksCard(ui: Ui) {
     var sel by remember { mutableLongStateOf(0L) }
-    var editing by remember { mutableStateOf<TaskNode?>(null) }
     var confirm by remember { mutableStateOf<TaskNode?>(null) }
     val today = LocalDate.now().toEpochDay()
-
-    val chain = Tasks.path(Store.tasks, sel)
-    if (sel != 0L && chain == null) sel = 0L
-    val selName = chain?.lastOrNull()?.name ?: "Tasks"
-
-    fun add(folder: Boolean) {
-        val text = draft.trim()
-        if (text.isEmpty()) return
-        val id = Store.newId()
-        // ".d 22.12" sets the due date, ".t 22:30" the time; they're taken out of the name.
-        val e = Tasks.parse(text, today)
-        if (e.name.isEmpty()) return
-        Tasks.add(sel, if (folder) TaskNode(id, e.name, true) else TaskNode(id, e.name, false, due = e.due, dueMin = e.dueMin))
-        draft = ""
-        if (folder) sel = id
-    }
+    if (sel != 0L && Tasks.path(Store.tasks, sel) == null) sel = 0L
 
     Tile(Modifier.fillMaxWidth(), pad = 16.dp, arrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Lbl("Tasks")
             Lbl("${Tasks.pending(Store.tasks).size} left")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            Field(draft, { draft = it }, "Add to $selName  .d 22.12 .t 22:30", Modifier.weight(1f), onDone = { add(false) })
-            IconBtn(P.PLUS, "Add task") { add(false) }
-            IconBtn(P.FOLDER_PLUS, "Add folder") { add(true) }
+        // Opens the full-screen New task window, in the folder last tapped here.
+        Btn("+  New task", Modifier.fillMaxWidth(), bg = Raised, weight = FontWeight.SemiBold) {
+            ui.taskEdit = TaskEdit(null, sel)
         }
-        // Live preview of what the .d / .t parts will set.
-        Tasks.parse(draft, today).takeIf { it.due != null }?.let { e ->
-            Txt(dueText(TaskNode(0, "", false, due = e.due, dueMin = e.dueMin), today), 12.sp, accent(), num = true, modifier = Modifier.padding(start = 2.dp))
-        }
-        Txt("/ " + (chain?.joinToString(" / ") { it.name } ?: ""), 11.sp, Muted, num = true,
-            modifier = Modifier.padding(start = 2.dp, top = 2.dp, bottom = 4.dp).press({ sel = 0L }))
-
         if (Store.tasks.isEmpty()) {
-            Txt("Make a folder like Logical Programming, open it, then add tasks inside.", 13.sp, Muted, modifier = Modifier.padding(4.dp))
+            Txt("Folders like Logical Programming / Prolog are made in the New task window.", 13.sp, Muted, modifier = Modifier.padding(4.dp))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             TaskRows(Store.tasks, 0, sel, today, onSelect = { n ->
                 if (n.id == sel) Store.putTasks(Tasks.map(Store.tasks, n.id) { it.copy(open = !it.open) })
                 else { sel = n.id; Store.putTasks(Tasks.map(Store.tasks, n.id) { it.copy(open = true) }) }
-            }, onLong = { if (it.folder) confirm = it else editing = it })
+            }, onLong = { if (it.folder) confirm = it else ui.taskEdit = TaskEdit(it, Tasks.parentOf(it.id)) })
         }
     }
-
-    editing?.let { n -> TaskSheet(n, today, onDelete = { editing = null; confirm = n }) { editing = null } }
 
     confirm?.let { n ->
         Sheet({ confirm = null }) {
@@ -199,25 +172,3 @@ private fun IconBtn(path: String, label: String, onClick: () -> Unit) = Box(
     Modifier.size(44.dp).clip(Shape).background(Raised).press(onClick),
     contentAlignment = Alignment.Center,
 ) { Ico(path, 18.dp, Color.White, 2f) }
-
-/** Long-press a task: edit its name and deadline with the same .d / .t text, or delete it. */
-@Composable
-private fun TaskSheet(t: TaskNode, today: Long, onDelete: () -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(Tasks.unparse(t)) }
-    val e = Tasks.parse(text, today)
-    fun save() {
-        if (e.name.isEmpty()) return
-        Store.putTasks(Tasks.map(Store.tasks, t.id) { it.copy(name = e.name, due = e.due, dueMin = e.dueMin) })
-        onDismiss()
-    }
-    Sheet(onDismiss) {
-        Txt("Edit task", 17.sp, weight = FontWeight.SemiBold)
-        Field(text, { text = it }, "Task  .d 22.12 .t 22:30", Modifier.fillMaxWidth(), onDone = ::save)
-        Txt(if (e.due == null) "No deadline. Add .d 22.12 and/or .t 22:30" else dueText(TaskNode(0, "", false, due = e.due, dueMin = e.dueMin), today),
-            12.sp, if (e.due == null) Muted else accent(), num = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            Btn("Delete", Modifier.weight(1f), bg = Bg) { onDelete() }
-            Btn("Save", Modifier.weight(1f), bg = accent(), fg = Color.Black, weight = FontWeight.SemiBold) { save() }
-        }
-    }
-}

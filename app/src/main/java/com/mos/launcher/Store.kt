@@ -489,6 +489,29 @@ object Tasks {
         else map(Store.tasks, folderId) { it.copy(open = true, kids = it.kids + node) }
     )
 
+    /** The folder holding [id] (0 = top level). */
+    fun parentOf(id: Long, nodes: List<TaskNode> = Store.tasks, parent: Long = 0L): Long {
+        for (n in nodes) {
+            if (n.id == id) return parent
+            if (n.folder) parentOf(id, n.kids, n.id).let { if (it >= 0) return it }
+        }
+        return -1L
+    }
+
+    /** Every folder with its depth, top-down, for pickers. */
+    fun folders(nodes: List<TaskNode> = Store.tasks, depth: Int = 0): List<Pair<TaskNode, Int>> =
+        nodes.filter { it.folder }.flatMap { listOf(it to depth) + folders(it.kids, depth + 1) }
+
+    /** Saves a new or edited task into folder [folderId], moving it there if it was elsewhere. */
+    fun put(folderId: Long, t: TaskNode) {
+        val at = parentOf(t.id)
+        if (at == folderId) Store.putTasks(map(Store.tasks, t.id) { t })
+        else {
+            if (at >= 0) Store.putTasks(remove(Store.tasks, t.id))
+            add(folderId, t)
+        }
+    }
+
     /** Folders from the top down to [id], or null. */
     fun path(nodes: List<TaskNode>, id: Long, acc: List<TaskNode> = emptyList()): List<TaskNode>? {
         for (n in nodes) {
