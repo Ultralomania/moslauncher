@@ -78,7 +78,7 @@ fun AppActionsSheet(ui: Ui, pkg: String, onDismiss: () -> Unit) {
         }
         // Hiding takes the app out of its category, so a locked app can't be hidden until its lock ends.
         if (hidden || !locked) Btn(
-            if (hidden) "Unhide" else "Hide (only in search, no category)",
+            if (hidden) "Unhide" else "Hide",
             Modifier.fillMaxWidth(),
         ) { Store.toggleHidden(pkg); onDismiss() }
         Btn("App info", Modifier.fillMaxWidth(), bg = Bg) { Sys.openAppInfo(ctx, pkg); onDismiss() }

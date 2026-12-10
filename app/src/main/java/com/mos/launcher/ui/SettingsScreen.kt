@@ -31,6 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -76,18 +80,20 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
             Section("Look") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Txt("Accent", 14.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ACCENTS.forEach { a ->
+                Txt("Accent", 14.sp)
+                // Twelve swatches in two rows, then a hue bar for any other colour.
+                ACCENTS.chunked(6).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        row.forEach { a ->
                             Box(
-                                Modifier.size(30.dp).clip(CircleShape).background(Color(a))
+                                Modifier.size(40.dp).clip(CircleShape).background(Color(a))
                                     .border(2.dp, if (Store.accent == a) Color.White else Color.Transparent, CircleShape)
                                     .press({ Store.putAccent(a) })
                             )
                         }
                     }
                 }
+                HueBar()
                 Toggle("Monochrome icons", Store.mono) { Store.putMono(!Store.mono) }
                 Toggle("Hide status bar", Store.hideStatus) { Store.putHideStatus(!Store.hideStatus) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -190,6 +196,27 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
             }
         }
     }
+}
+
+private val Hues = Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 0.8f, 1f) })
+
+/** Drag or tap along the rainbow to pick any accent. */
+@Composable
+private fun HueBar() {
+    fun pick(x: Float, w: Int, keep: Boolean) {
+        val h = (x / w).coerceIn(0f, 0.999f) * 360f
+        Store.putAccent(Color.hsv(h, 0.8f, 1f).toArgb().toLong() and 0xFFFFFFFFL, keep)
+    }
+    Box(
+        Modifier.fillMaxWidth().height(36.dp).clip(SmallShape).background(Hues)
+            .pointerInput(Unit) { detectTapGestures { pick(it.x, size.width, true) } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(onDragEnd = { Store.putAccent(Store.accent) }) { change, _ ->
+                    change.consume(); pick(change.position.x, size.width, false)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) { Txt("Custom", 12.sp, Color.Black, FontWeight.SemiBold) }
 }
 
 @Composable

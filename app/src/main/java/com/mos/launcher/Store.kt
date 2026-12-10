@@ -104,7 +104,10 @@ const val BREAK_SEC = 5 * 60
 const val UNLOCK_MS = 5 * 60_000L
 const val PHRASE = "i am choosing to break my focus"
 
-val ACCENTS = listOf(0xFFFF6A2BL, 0xFFFFFFFFL, 0xFF4C8DFFL, 0xFF9BE15DL)
+val ACCENTS = listOf(
+    0xFFFF6A2BL, 0xFFFFA62BL, 0xFFFFD23FL, 0xFF9BE15DL, 0xFF6EE7A8L, 0xFF2DD4BFL,
+    0xFF5AC8FAL, 0xFF4C8DFFL, 0xFFA57BFFL, 0xFFFF5FA2L, 0xFFFF4D4DL, 0xFFFFFFFFL,
+)
 
 private val SOCIAL_PKGS = setOf(
     "com.instagram.android", "com.reddit.frontpage", "com.twitter.android", "com.facebook.katana",
@@ -197,7 +200,8 @@ object Store {
     fun putTasks(t: List<TaskNode>) { tasks = t; save() }
     fun putCategories(c: List<Category>) { categories = c; save() }
     fun putHome(h: List<String>) { home = h; save() }
-    fun putAccent(a: Long) { accent = a; save() }
+    /** [keep] false while dragging the hue bar: the colour changes live and is saved on release. */
+    fun putAccent(a: Long, keep: Boolean = true) { accent = a; if (keep) save() }
     fun putMono(m: Boolean) { mono = m; save() }
     fun putHideStatus(h: Boolean) { hideStatus = h; save() }
     fun putPomoSound(on: Boolean) { pomoSound = on; save() }

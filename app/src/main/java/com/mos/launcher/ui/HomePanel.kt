@@ -104,7 +104,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         val apps = Store.home.filter { p -> p !in Store.hidden && ui.apps.any { it.pkg == p } }
         if (apps.isEmpty()) {
             Tile(Modifier.fillMaxWidth().height(80.dp), arrangement = Arrangement.Center) {
-                Txt("Long-press an app in Apps to pin it here.", 13.sp, Muted)
+                Empty()
             }
         }
         Grid(apps) { pkg, mod ->
@@ -144,8 +144,11 @@ private fun NextEventTile(ui: Ui, modifier: Modifier) {
         if (next == null) {
             Lbl("Next")
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Txt(if (allowed) "Nothing scheduled" else "Calendar off", 15.sp, weight = FontWeight.SemiBold)
-                Txt(if (allowed) "Tap to open your calendar." else "Tap to allow.", 12.sp, Muted)
+                if (allowed) Empty()
+                else {
+                    Txt("Calendar off", 15.sp, weight = FontWeight.SemiBold)
+                    Txt("Tap to allow.", 12.sp, Muted)
+                }
             }
         } else {
             val zone = ZoneId.systemDefault()
@@ -187,8 +190,11 @@ private fun MediaTile(@Suppress("UNUSED_PARAMETER") now: Long, modifier: Modifie
                 }),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Txt(if (allowed) "Nothing playing" else "Media off", 15.sp, weight = FontWeight.SemiBold)
-                Txt(if (allowed) "Play something to control it here." else "Tap to allow notification access.", 12.sp, Muted)
+                if (allowed) Empty()
+                else {
+                    Txt("Media off", 15.sp, weight = FontWeight.SemiBold)
+                    Txt("Tap to allow notification access.", 12.sp, Muted)
+                }
             }
             return@Column
         }
@@ -305,7 +311,7 @@ private fun TodayTile(goFocus: () -> Unit) {
             Lbl(if (list.isEmpty()) "Today" else "Today · $left left")
             if (list.isNotEmpty()) Lbl("${list.size - left} of ${list.size} done", if (left == 0) accent() else Muted)
         }
-        if (list.isEmpty()) Txt("Nothing for today.", 15.sp, Muted, FontWeight.Medium)
+        if (list.isEmpty()) Empty()
         list.forEach { (folder, t) ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 36.dp).press({ Tasks.toggleDone(t.id) }),
@@ -366,3 +372,7 @@ private fun WeatherBlock(modifier: Modifier) {
         }
     }
 }
+
+/** What an empty Home tile shows: a single dash, nothing else. */
+@Composable
+private fun Empty() = Txt("–", 32.sp, Muted, FontWeight.Medium)
