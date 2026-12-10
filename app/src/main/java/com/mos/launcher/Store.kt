@@ -132,6 +132,8 @@ object Store {
     var appNames by mutableStateOf(true); private set
     /** Ticked tasks vanish from Focus and the Today tile instead of staying crossed out. */
     var hideDone by mutableStateOf(false); private set
+    /** The same for Home's Today tile, separately: by default today's ticked tasks stay there. */
+    var hideDoneHome by mutableStateOf(false); private set
     /** Swipe left and right between Home, Focus and Apps; off means the bottom tabs only. */
     var swipeTabs by mutableStateOf(true); private set
     var pomoSound by mutableStateOf(true); private set
@@ -209,6 +211,7 @@ object Store {
     fun putGlass(on: Boolean) { glass = on; save() }
     fun putAppNames(on: Boolean) { appNames = on; save() }
     fun putHideDone(on: Boolean) { hideDone = on; save() }
+    fun putHideDoneHome(on: Boolean) { hideDoneHome = on; save() }
     fun putSwipeTabs(on: Boolean) { swipeTabs = on; save() }
     fun putPomoTone(uri: String) { pomoTone = uri; save() }
     fun putPomoVibrate(on: Boolean) { pomoVibrate = on; save() }
@@ -290,6 +293,7 @@ object Store {
             .putBoolean("glass", glass)
             .putBoolean("appNames", appNames)
             .putBoolean("hideDone", hideDone)
+            .putBoolean("hideDoneHome", hideDoneHome)
             .putBoolean("swipeTabs", swipeTabs)
             .putString("pomoTone", pomoTone)
             .putBoolean("pomoVibrate", pomoVibrate)
@@ -321,6 +325,7 @@ object Store {
             glass = p.getBoolean("glass", true)
             appNames = p.getBoolean("appNames", true)
             hideDone = p.getBoolean("hideDone", false)
+            hideDoneHome = p.getBoolean("hideDoneHome", false)
             swipeTabs = p.getBoolean("swipeTabs", true)
             pomoTone = p.getString("pomoTone", "") ?: ""
             pomoVibrate = p.getBoolean("pomoVibrate", true)

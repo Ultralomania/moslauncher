@@ -108,7 +108,8 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
                 }
                 Toggle("Show app names in Apps", Store.appNames) { Store.putAppNames(!Store.appNames) }
                 Toggle("Swipe between tabs", Store.swipeTabs) { Store.putSwipeTabs(!Store.swipeTabs) }
-                Toggle("Hide completed tasks", Store.hideDone) { Store.putHideDone(!Store.hideDone) }
+                Toggle("Hide completed tasks in Focus", Store.hideDone) { Store.putHideDone(!Store.hideDone) }
+                Toggle("Hide completed tasks on Home", Store.hideDoneHome) { Store.putHideDoneHome(!Store.hideDoneHome) }
             }
 
             Section("Pomodoro") {

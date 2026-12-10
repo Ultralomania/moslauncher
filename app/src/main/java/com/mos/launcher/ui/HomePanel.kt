@@ -311,7 +311,7 @@ private fun TodayTile(goFocus: () -> Unit) {
             Lbl(if (list.isEmpty()) "Today" else "Today · $left left")
             if (list.isNotEmpty()) Lbl("${list.size - left} of ${list.size} done", if (left == 0) accent() else Muted)
         }
-        val shown = if (Store.hideDone) list.filter { !it.second.done } else list
+        val shown = if (Store.hideDoneHome) list.filter { !it.second.done } else list
         if (shown.isEmpty()) Empty()
         shown.forEach { (folder, t) ->
             Row(
