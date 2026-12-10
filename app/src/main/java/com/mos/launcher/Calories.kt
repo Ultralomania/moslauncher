@@ -16,7 +16,11 @@ import java.util.concurrent.Executors
  * MosCal shares one read-only row through a provider guarded by a signature permission.
  */
 object Calories {
-    data class Today(val kcal: Int, val goal: Int, val protein: Int, val carbs: Int, val fat: Int)
+    data class Today(val eaten: Double, val goal: Int, val protein: Int, val carbs: Int, val fat: Int) {
+        // Rounded the way MosCal rounds, so both apps show the same numbers.
+        val kcal get() = Math.round(eaten).toInt()
+        val left get() = Math.round(goal - eaten).toInt()
+    }
 
     const val PKG = "app.moscal"
     private const val PERM = "app.moscal.permission.READ_TODAY"
@@ -51,11 +55,11 @@ object Calories {
             ctx.contentResolver.query(URI, null, null, null, null)?.use { c ->
                 if (!c.moveToFirst()) null
                 else Today(
-                    kcal = c.getDouble(c.getColumnIndexOrThrow("kcal")).toInt(),
+                    eaten = c.getDouble(c.getColumnIndexOrThrow("kcal")),
                     goal = c.getInt(c.getColumnIndexOrThrow("goal_kcal")),
-                    protein = c.getDouble(c.getColumnIndexOrThrow("protein")).toInt(),
-                    carbs = c.getDouble(c.getColumnIndexOrThrow("carbs")).toInt(),
-                    fat = c.getDouble(c.getColumnIndexOrThrow("fat")).toInt(),
+                    protein = Math.round(c.getDouble(c.getColumnIndexOrThrow("protein"))).toInt(),
+                    carbs = Math.round(c.getDouble(c.getColumnIndexOrThrow("carbs"))).toInt(),
+                    fat = Math.round(c.getDouble(c.getColumnIndexOrThrow("fat"))).toInt(),
                 )
             }
         }.getOrNull()

@@ -370,9 +370,9 @@ private fun ClockTile(ui: Ui, t: java.time.ZonedDateTime, compact: Boolean, modi
 private fun CalorieTile(cal: Calories.Today, modifier: Modifier) {
     val ctx = LocalContext.current
     val goal = cal.goal.coerceAtLeast(1)
-    val over = cal.kcal > goal
+    val over = cal.eaten > goal
     val ring = if (over) Color(0xFFE5484D) else accent()
-    val left = goal - cal.kcal
+    val left = cal.left
     Box(
         modifier.height(164.dp).surface().clip(Shape)
             .press({ ctx.packageManager.getLaunchIntentForPackage(Calories.PKG)?.let { ctx.startActivity(it) } })
@@ -391,7 +391,7 @@ private fun CalorieTile(cal: Calories.Today, modifier: Modifier) {
                 val sz = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
                 val tl = androidx.compose.ui.geometry.Offset(inset, inset)
                 drawArc(track, 0f, 360f, false, tl, sz, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-                val sweep = 360f * (cal.kcal.toFloat() / goal).coerceIn(0f, 1f)
+                val sweep = 360f * (cal.eaten.toFloat() / goal).coerceIn(0f, 1f)
                 if (sweep > 0f) drawArc(ring, -90f, sweep, false, tl, sz, style = st)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
