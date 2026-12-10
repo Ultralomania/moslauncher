@@ -129,10 +129,9 @@ class BlockActivity : ComponentActivity() {
 
         val waited = (now - openedAt) / 1000f
         val can = waited >= WAIT
-        // The bar fills left to right over the first half, then drains back over the second.
+        // The bar fills left to right over the first half, then its right end retreats back to the left.
         val half = WAIT / 2
         val fill = if (waited < half) waited / half else 1f - (waited - half) / half
-        val fromRight = waited >= half
 
         MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Bg)) {
             Column(
@@ -155,7 +154,7 @@ class BlockActivity : ComponentActivity() {
                         }
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(Shape).background(Raised)) {
                             if (!can) Box(
-                                Modifier.align(if (fromRight) Alignment.CenterEnd else Alignment.CenterStart)
+                                Modifier.align(Alignment.CenterStart)
                                     .fillMaxHeight().fillMaxWidth(fill.coerceIn(0f, 1f)).background(Color.White)
                             )
                         }

@@ -6,7 +6,7 @@ Settings › Theme switches back to flat solid tiles. Settings › "Show app nam
 Settings › "Swipe between tabs" off makes Home, Focus and Apps change only from the bottom tabs.
 Accent: twelve swatches plus a Custom hue bar. Empty Home tiles show a single "–".
 Settings › "Hide completed tasks in Focus" / "on Home" make ticked tasks disappear there. A locked app opens after a 30-second wait
-(the bar fills, then drains back), with no sentence to type.
+(the bar fills left to right, then shrinks back right to left), with no sentence to type.
 Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
 
 ## Panels (swipe, or tap the bottom tiles)
