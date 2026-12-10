@@ -31,6 +31,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -134,7 +136,8 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
     PredictiveBackHandler(enabled = true) { events ->
         var edge = -1
         events.collect { edge = it.swipeEdge }
-        when (edge) {
+        // With "Swipe between tabs" off, the tabs only change from the bottom bar; Back still does nothing.
+        if (Store.swipeTabs) when (edge) {
             BackEventCompat.EDGE_RIGHT -> go((pager.currentPage + 1).coerceAtMost(2))
             BackEventCompat.EDGE_LEFT -> go((pager.currentPage - 1).coerceAtLeast(0))
         }
@@ -143,7 +146,16 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Bg, primary = accent())) {
         Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().displayCutoutPadding().imePadding()) {
             Column(Modifier.fillMaxSize()) {
-                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                HorizontalPager(
+                    state = pager, userScrollEnabled = Store.swipeTabs,
+                    modifier = Modifier.weight(1f).fillMaxWidth().then(
+                        // With paging off, nothing else claims a sideways swipe, so a swipe across a
+                        // task would count as a tap and tick it. Swallow sideways drags instead; the
+                        // media seek bar handles its own drag first, so it still works.
+                        if (Store.swipeTabs) Modifier
+                        else Modifier.pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume() } }
+                    ),
+                ) { page ->
                     when (page) {
                         0 -> HomePanel(ui) { go(1) }
                         1 -> FocusPanel(ui)
@@ -172,8 +184,10 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
                 }
             }
             // Keep the middle of both side edges for paging, not for the Back gesture (Android 10+).
-            Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(200.dp).systemGestureExclusion())
-            Box(Modifier.align(Alignment.CenterEnd).width(28.dp).height(200.dp).systemGestureExclusion())
+            if (Store.swipeTabs) {
+                Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(200.dp).systemGestureExclusion())
+                Box(Modifier.align(Alignment.CenterEnd).width(28.dp).height(200.dp).systemGestureExclusion())
+            }
             if (ui.settings) SettingsScreen(ui) { ui.settings = false }
             ui.taskEdit?.let { e -> TaskEditor(e) { ui.taskEdit = null } }
             val t = ui.toast

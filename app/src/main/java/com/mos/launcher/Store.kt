@@ -128,6 +128,8 @@ object Store {
     var glass by mutableStateOf(true); private set
     /** App names under the icons in the Apps panel. */
     var appNames by mutableStateOf(true); private set
+    /** Swipe left and right between Home, Focus and Apps; off means the bottom tabs only. */
+    var swipeTabs by mutableStateOf(true); private set
     var pomoSound by mutableStateOf(true); private set
     var pomoTone by mutableStateOf(""); private set
     var pomoVibrate by mutableStateOf(true); private set
@@ -201,6 +203,7 @@ object Store {
     fun putPomoSound(on: Boolean) { pomoSound = on; save() }
     fun putGlass(on: Boolean) { glass = on; save() }
     fun putAppNames(on: Boolean) { appNames = on; save() }
+    fun putSwipeTabs(on: Boolean) { swipeTabs = on; save() }
     fun putPomoTone(uri: String) { pomoTone = uri; save() }
     fun putPomoVibrate(on: Boolean) { pomoVibrate = on; save() }
     /** Hidden apps have no category (and so no lock); unhiding puts them in "Other". */
@@ -280,6 +283,7 @@ object Store {
             .putBoolean("pomoSound", pomoSound)
             .putBoolean("glass", glass)
             .putBoolean("appNames", appNames)
+            .putBoolean("swipeTabs", swipeTabs)
             .putString("pomoTone", pomoTone)
             .putBoolean("pomoVibrate", pomoVibrate)
             .putString("hidden", JSONArray(hidden.toList()).toString())
@@ -309,6 +313,7 @@ object Store {
             pomoSound = p.getBoolean("pomoSound", true)
             glass = p.getBoolean("glass", true)
             appNames = p.getBoolean("appNames", true)
+            swipeTabs = p.getBoolean("swipeTabs", true)
             pomoTone = p.getString("pomoTone", "") ?: ""
             pomoVibrate = p.getBoolean("pomoVibrate", true)
             hidden = JSONArray(p.getString("hidden", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }

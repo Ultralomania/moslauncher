@@ -3,6 +3,7 @@
 A minimalist Android home screen: pure black, a 4-column tile grid, one accent colour. Tiles are
 "liquid glass" by default (a faint frosted wash with a lit top rim, drawn with plain gradients, no blur);
 Settings › Theme switches back to flat solid tiles. Settings › "Show app names in Apps" makes Apps icon-only.
+Settings › "Swipe between tabs" off makes Home, Focus and Apps change only from the bottom tabs.
 Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
 
 ## Panels (swipe, or tap the bottom tiles)
