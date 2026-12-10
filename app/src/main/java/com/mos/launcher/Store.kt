@@ -142,6 +142,8 @@ object Store {
     var lastSync by mutableLongStateOf(0L); private set
     /** Sync on its own every this many minutes while the launcher runs; 0 = only by hand. */
     var syncEvery by mutableIntStateOf(30); private set
+    /** The MosCal calorie wheel next to the clock (shown only when MosCal is installed). */
+    var calWheel by mutableStateOf(true); private set
     /** When each task last changed, and deleted ones (tombstones), so sync can tell which copy is newer. */
     private var taskStamps: Map<Long, Long> = emptyMap()
     private var taskTombs: Map<Long, Long> = emptyMap()
@@ -226,6 +228,7 @@ object Store {
     }
 
     fun putSyncEvery(min: Int) { syncEvery = min; save() }
+    fun putCalWheel(on: Boolean) { calWheel = on; save() }
     fun putSync(repo: String, token: String) { syncRepo = repo.trim(); syncToken = token.trim(); save() }
 
     /** Merges [remote] into the local tasks and returns the merged list to write back. */
@@ -362,6 +365,7 @@ object Store {
             .putString("syncToken", syncToken)
             .putLong("lastSync", lastSync)
             .putInt("syncEvery", syncEvery)
+            .putBoolean("calWheel", calWheel)
             .putString("taskStamps", JSONObject(taskStamps.mapKeys { it.key.toString() }).toString())
             .putString("taskTombs", JSONObject(taskTombs.mapKeys { it.key.toString() }).toString())
             .putBoolean("swipeTabs", swipeTabs)
@@ -402,6 +406,7 @@ object Store {
             syncToken = p.getString("syncToken", "") ?: ""
             lastSync = p.getLong("lastSync", 0)
             syncEvery = p.getInt("syncEvery", 30)
+            calWheel = p.getBoolean("calWheel", true)
             fun longs(k: String) = JSONObject(p.getString(k, "{}")!!).let { o -> o.keys().asSequence().associate { it.toLong() to o.getLong(it) } }
             taskStamps = longs("taskStamps")
             taskTombs = longs("taskTombs")

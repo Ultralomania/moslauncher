@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Today's calories from MosCal for the wheel on Home (signature permission: same signing key). -->
+    <uses-permission android:name="app.moscal.permission.READ_TODAY" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -16,6 +18,7 @@
         tools:ignore="QueryAllPackagesPermission" />
 
     <queries>
+        <package android:name="app.moscal" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

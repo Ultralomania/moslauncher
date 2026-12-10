@@ -110,6 +110,7 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
                 Toggle("Swipe between tabs", Store.swipeTabs) { Store.putSwipeTabs(!Store.swipeTabs) }
                 Toggle("Hide completed tasks in Focus", Store.hideDone) { Store.putHideDone(!Store.hideDone) }
                 Toggle("Hide completed tasks on Home", Store.hideDoneHome) { Store.putHideDoneHome(!Store.hideDoneHome) }
+                Toggle("Calorie wheel from MosCal", Store.calWheel) { Store.putCalWheel(!Store.calWheel) }
             }
 
             Section("Pomodoro") {

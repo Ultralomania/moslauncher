@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         inFront = false
         runCatching { unregisterReceiver(batteryReceiver) }
+        Calories.stop(this)
     }
 
     override fun onResume() {
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
         // Sticky broadcast: registering also delivers the current level right away.
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         Media.start(this)
+        Calories.start(this)
         super.onResume()
         ui.resumes++
         applyStatusBar()

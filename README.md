@@ -23,6 +23,7 @@ Kotlin + Jetpack Compose · Android 8 (API 26) and up · no accounts, no trackin
 |---|---|
 | **Clock** | Time, date and battery %. A bolt shows while charging, and the % turns red at 15% or less. Tap to open your Clock app (for alarms). Long-press to open Settings. |
 | **Weather** | Place, condition, temperature, and today's high and low, from [Open-Meteo](https://open-meteo.com) (free, no key). It refreshes every 30 minutes; long-press to refresh now. It uses your approximate location, or a city you type in Settings. |
+| **Calories** | When MosCal (my calorie tracker) is installed, a ring next to the clock shows today's calories against your goal, with what's left; it turns red past the goal. Tap to open MosCal. MosCal shares one read-only row through a provider guarded by a signature permission, so only apps signed with the same key can read it. Turn it off in Settings › Look. |
 | **Next** | Your next calendar event. Tap to open your calendar on that day. |
 | **Media** | What's playing in any app, with cover art, live elapsed and total time, and previous / play-pause / next. Tap or drag the bar to seek. Tap the title to open the player. |
 | **Today** | Today's tasks as a checklist: ones you picked for today, plus anything due today or overdue. Timed tasks are sorted by time, and untimed ones go below. Tap a task to tick it. Finished tasks drop off the next day. |

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mos.launcher.Pomodoro
 import com.mos.launcher.Store
+import com.mos.launcher.Calories
 import com.mos.launcher.Sys
 import com.mos.launcher.Tasks
 import androidx.compose.runtime.LaunchedEffect
@@ -71,28 +72,13 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
             .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(Gap),
     ) {
-        // Clock and date (tap: Clock app, long-press: launcher settings), weather on the right.
-        Box(Modifier.fillMaxWidth().height(164.dp).surface()) {
-            Column(
-                Modifier.fillMaxSize().press({ Sys.openClock(ctx) }, { ui.settings = true }).padding(14.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Lbl("${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${t.dayOfMonth} ${t.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}")
-                Txt("%02d:%02d".format(t.hour, t.minute), 92.sp, weight = FontWeight.Medium, num = true, spacing = (-3).sp, lineHeight = 88.sp, lines = 1)
-            }
-            WeatherBlock(Modifier.align(Alignment.BottomEnd))
-            // Battery, top right: a bolt and the accent colour while charging, red when low.
-            if (ui.battery >= 0) {
-                val c = if (ui.charging) accent() else if (ui.battery <= 15) Color(0xFFE5484D) else Color.White
-                Row(
-                    Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (ui.charging) Ico(P.BOLT, 18.dp, c, 2f)
-                    Txt("${ui.battery}%", 26.sp, c, FontWeight.Medium, num = true, lines = 1)
-                }
-            }
+        // Clock and date (tap: Clock app, long-press: launcher settings) with weather. When MosCal is
+        // installed, the clock shrinks and a calorie wheel sits beside it.
+        val cal = Calories.today.takeIf { Store.calWheel }
+        if (cal == null) ClockTile(ui, t, compact = false, Modifier.fillMaxWidth())
+        else Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            ClockTile(ui, t, compact = true, Modifier.weight(0.6f))
+            CalorieTile(cal, Modifier.weight(0.4f))
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
@@ -351,7 +337,73 @@ private fun TodayTile(goFocus: () -> Unit, onSync: (() -> Unit)?, syncing: Boole
 
 /** Temperature, condition, high and low. Tap: the phone's weather app. Long-press: refresh. */
 @Composable
-private fun WeatherBlock(modifier: Modifier) {
+private fun ClockTile(ui: Ui, t: java.time.ZonedDateTime, compact: Boolean, modifier: Modifier) {
+    val ctx = LocalContext.current
+    Box(modifier.height(164.dp).surface()) {
+        Column(
+            Modifier.fillMaxSize().press({ Sys.openClock(ctx) }, { ui.settings = true }).padding(14.dp),
+            verticalArrangement = if (compact) Arrangement.Top else Arrangement.SpaceBetween,
+        ) {
+            Lbl("${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${t.dayOfMonth} ${t.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}",
+                modifier = if (compact) Modifier.padding(end = 58.dp) else Modifier)
+            if (compact) Txt("%02d:%02d".format(t.hour, t.minute), 64.sp, weight = FontWeight.Medium, num = true, spacing = (-2).sp, lineHeight = 70.sp, lines = 1, modifier = Modifier.padding(top = 6.dp))
+            else Txt("%02d:%02d".format(t.hour, t.minute), 92.sp, weight = FontWeight.Medium, num = true, spacing = (-3).sp, lineHeight = 88.sp, lines = 1)
+        }
+        WeatherBlock(Modifier.align(Alignment.BottomEnd).then(if (compact) Modifier.fillMaxWidth() else Modifier), compact)
+        // Battery, top right: a bolt and the accent colour while charging, red when low.
+        if (ui.battery >= 0) {
+            val c = if (ui.charging) accent() else if (ui.battery <= 15) Color(0xFFE5484D) else Color.White
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(top = if (compact) 11.dp else 10.dp, end = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (ui.charging) Ico(P.BOLT, if (compact) 13.dp else 18.dp, c, 2f)
+                Txt("${ui.battery}%", if (compact) 15.sp else 26.sp, c, FontWeight.Medium, num = true, lines = 1)
+            }
+        }
+    }
+}
+
+/** Today's calories from MosCal as a ring: eaten against the goal; tap opens MosCal. */
+@Composable
+private fun CalorieTile(cal: Calories.Today, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val goal = cal.goal.coerceAtLeast(1)
+    val over = cal.kcal > goal
+    val ring = if (over) Color(0xFFE5484D) else accent()
+    val left = goal - cal.kcal
+    Box(
+        modifier.height(164.dp).surface().clip(Shape)
+            .press({ ctx.packageManager.getLaunchIntentForPackage(Calories.PKG)?.let { ctx.startActivity(it) } })
+            .padding(14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Lbl("kcal")
+            Lbl(if (over) "${-left} over" else "$left left", ring)
+        }
+        Box(Modifier.align(Alignment.BottomCenter).size(112.dp), contentAlignment = Alignment.Center) {
+            val track = Color.White.copy(alpha = 0.12f)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val w = 9.dp.toPx()
+                val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val inset = w / 2
+                val sz = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                val tl = androidx.compose.ui.geometry.Offset(inset, inset)
+                drawArc(track, 0f, 360f, false, tl, sz, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                val sweep = 360f * (cal.kcal.toFloat() / goal).coerceIn(0f, 1f)
+                if (sweep > 0f) drawArc(ring, -90f, sweep, false, tl, sz, style = st)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Txt("%,d".format(cal.kcal), 24.sp, weight = FontWeight.SemiBold, num = true, lines = 1)
+                Txt("of %,d".format(cal.goal), 11.sp, Muted, num = true, lines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherBlock(modifier: Modifier, compact: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -368,10 +420,21 @@ private fun WeatherBlock(modifier: Modifier) {
                 { scope.launch { Weather.refresh(ctx, force = true) } },
             )
             .padding(14.dp),
-        horizontalAlignment = Alignment.End,
+        horizontalAlignment = if (compact) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         when {
+            compact -> Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    !Weather.ready(ctx) -> Txt("Tap for weather", 12.sp, Muted, lines = 1)
+                    wx == null -> Txt("—°", 18.sp, Muted, FontWeight.Medium)
+                    else -> {
+                        Txt("${wx.temp}°", 18.sp, weight = FontWeight.SemiBold, num = true, lines = 1)
+                        Txt(listOf(Weather.describe(wx.code), "H ${wx.hi}° L ${wx.lo}°").filter { it.isNotBlank() }.joinToString(" · "),
+                            11.sp, Muted, num = true, lines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                    }
+                }
+            }
             !Weather.ready(ctx) -> {
                 Txt("Weather", 13.sp, weight = FontWeight.Medium)
                 Txt("Tap to allow location", 11.sp, Muted)
