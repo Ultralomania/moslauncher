@@ -154,6 +154,38 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
                 Toggle("Vibrate when a phase ends", Store.pomoVibrate) { Store.putPomoVibrate(!Store.pomoVibrate) }
             }
 
+            Section("Sync") {
+                // Tasks sync with the laptop TUI through tasks.json in a private GitHub repo.
+                var repo by remember { mutableStateOf(Store.syncRepo) }
+                var token by remember { mutableStateOf(Store.syncToken) }
+                val changed = repo.trim() != Store.syncRepo || token.trim() != Store.syncToken
+                Field(repo, { repo = it }, "github.com/you/tasks-repo", Modifier.fillMaxWidth(),
+                    keyboard = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, autoCorrectEnabled = false,
+                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+                    ))
+                Field(token, { token = it }, "Token (Contents: read and write)", Modifier.fillMaxWidth(), password = true,
+                    keyboard = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    ))
+                Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                    Btn(if (changed) "Save" else "Saved", Modifier.weight(1f), enabled = changed) {
+                        focus.clearFocus(true); Store.putSync(repo, token)
+                    }
+                    val canSync = !ui.syncing && !changed && Store.syncRepo.isNotBlank() && Store.syncToken.isNotBlank()
+                    Btn(if (ui.syncing) "Syncing…" else "Sync now", Modifier.weight(1f), bg = if (canSync) accent() else Raised,
+                        fg = if (canSync) Color.Black else Muted, weight = FontWeight.SemiBold, enabled = canSync) {
+                        ui.sync(scope)
+                    }
+                }
+                Txt(
+                    if (Store.lastSync > 0) "Last synced " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Store.lastSync))
+                    else "Syncs only when you tap Sync. The newest edit of each task wins.",
+                    12.sp, Muted,
+                )
+            }
             Section("Weather") {
                 var city by remember { mutableStateOf(Weather.city(ctx)) }
                 var note by remember { mutableStateOf("") }

@@ -98,6 +98,18 @@ Open Settings by long-pressing the clock, or with the link at the bottom of Apps
 
 <br clear="right">
 
+### Sync with a laptop
+
+Tasks and Pomodoro stats sync with **mos-tasks**, a terminal app for Linux in [`tui/`](tui/), through
+a private GitHub repo. Sync only happens when you press Sync: in Settings › Sync, or with the button
+next to *New task* in Focus.
+
+- Each task keeps the time of its last change, and the newer edit wins. Deletions sync too.
+- Focus time from both devices adds up in the stats.
+
+On the phone, set the repo and a fine-grained token with *Contents: read and write* for that repo
+only. Details are in [SYNC.md](SYNC.md).
+
 ### Navigation
 
 Swipe or tap the bottom tabs. With gesture navigation, an edge swipe turns the page the way your finger
@@ -147,4 +159,6 @@ so it installs directly.
 | `PomoAlarm.kt` | Exact alarms, the tone, vibration and the notification when a phase ends. |
 | `Media.kt` | Notification listener and media sessions for the media tile. |
 | `Weather.kt` | Open-Meteo forecast, place lookup, coarse location. |
+| `Sync.kt` | Task and focus-stats sync through tasks.json in a GitHub repo. |
+| `tui/` | mos-tasks, the Rust terminal app. |
 | `ui/` | The three panels, Settings, the task editor, sheets, and the shared tile kit (`Kit.kt`). |

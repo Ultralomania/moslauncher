@@ -71,6 +71,20 @@ class Ui {
     /** Battery level in percent (-1 = unknown) and whether it is charging. */
     var battery by mutableIntStateOf(-1)
     var charging by mutableStateOf(false)
+    var syncing by mutableStateOf(false)
+
+    /** Runs a task sync (Settings › Sync, or the Sync button in Focus) and toasts the outcome. */
+    fun sync(scope: kotlinx.coroutines.CoroutineScope) {
+        if (syncing) return
+        syncing = true
+        scope.launch {
+            val msg = try { com.mos.launcher.Sync.run() }
+            catch (e: com.mos.launcher.Sync.Failed) { e.message ?: "Sync failed" }
+            catch (e: Exception) { "Sync failed: no connection?" }
+            syncing = false
+            say(msg, 3500)
+        }
+    }
     /** The task being added or edited in the full-screen task window, or null when it is closed. */
     var taskEdit by mutableStateOf<TaskEdit?>(null)
 

@@ -135,6 +135,13 @@ object Store {
     var hideDone by mutableStateOf(false); private set
     /** The same for Home's Today tile, separately: by default today's ticked tasks stay there. */
     var hideDoneHome by mutableStateOf(false); private set
+    /** Sync: the private repo ("owner/name"), its token, and when it last synced. */
+    var syncRepo by mutableStateOf(""); private set
+    var syncToken by mutableStateOf(""); private set
+    var lastSync by mutableLongStateOf(0L); private set
+    /** When each task last changed, and deleted ones (tombstones), so sync can tell which copy is newer. */
+    private var taskStamps: Map<Long, Long> = emptyMap()
+    private var taskTombs: Map<Long, Long> = emptyMap()
     /** Swipe left and right between Home, Focus and Apps; off means the bottom tabs only. */
     var swipeTabs by mutableStateOf(true); private set
     var pomoSound by mutableStateOf(true); private set
@@ -147,9 +154,16 @@ object Store {
     var cfg by mutableStateOf(PomoCfg()); private set
     /** Focused seconds per day, keyed by epoch day. */
     var focusLog by mutableStateOf(mapOf<Long, Int>()); private set
+    /** Focused seconds per day from other devices (the laptop TUI), by device. Added to ours in the stats. */
+    var otherFocus by mutableStateOf(mapOf<String, Map<Long, Int>>()); private set
+    /** When the daily goal last changed, so sync keeps the newer goal. */
+    private var goalUpdated = 0L
     private var nextId = 1L
 
-    fun putCfg(c: PomoCfg) { cfg = c; save() }
+    fun putCfg(c: PomoCfg) {
+        if (c.goalMin != cfg.goalMin) goalUpdated = System.currentTimeMillis()
+        cfg = c; save()
+    }
 
     /** Credits focused time from [start] to [end], split at midnight. */
     fun addFocus(start: Long, end: Long) {
@@ -199,9 +213,54 @@ object Store {
 
     // ---------- mutations ----------
 
-    fun newId() = nextId++
+    /** Random, below 2^53, so ids made on the phone and on the laptop never clash. */
+    fun newId(): Long = (1L shl 40) + kotlin.random.Random.nextLong(1L shl 52)
 
-    fun putTasks(t: List<TaskNode>) { tasks = t; save() }
+    fun putTasks(t: List<TaskNode>) {
+        val (s, d) = Sync.stamp(tasks, t, taskStamps, taskTombs, System.currentTimeMillis())
+        taskStamps = s; taskTombs = d
+        tasks = t; save()
+    }
+
+    fun putSync(repo: String, token: String) { syncRepo = repo.trim(); syncToken = token.trim(); save() }
+
+    /** Merges [remote] into the local tasks and returns the merged list to write back. */
+    /**
+     * Pomodoro stats from the sync file: every device keeps its own per-day totals and the stats add
+     * them up. Per device and day the larger number wins (a device's totals only grow), so a fresh
+     * install can't wipe its history. The goal: the newer one wins.
+     */
+    fun applyFocusSync(remote: Map<String, Map<Long, Int>>, goal: Int?, goalAt: Long) {
+        val mine = remote[Sync.DEVICE].orEmpty()
+        focusLog = (focusLog.keys + mine.keys).associateWith { maxOf(focusLog[it] ?: 0, mine[it] ?: 0) }
+        val others = otherFocus.toMutableMap()
+        for ((dev, log) in remote) if (dev != Sync.DEVICE) {
+            val cur = others[dev].orEmpty()
+            others[dev] = (cur.keys + log.keys).associateWith { maxOf(cur[it] ?: 0, log[it] ?: 0) }
+        }
+        otherFocus = others
+        if (goal != null && goalAt > goalUpdated) { cfg = cfg.copy(goalMin = goal); goalUpdated = goalAt }
+        save()
+    }
+
+    /** Every device's per-day focus seconds, ours under [Sync.DEVICE], for writing back. */
+    fun focusAll(): Map<String, Map<Long, Int>> = otherFocus + (Sync.DEVICE to focusLog)
+    fun goalStamp() = goalUpdated
+
+    fun applySync(remote: List<Sync.Flat>): List<Sync.Flat> {
+        val now = System.currentTimeMillis()
+        val merged = Sync.merge(Sync.flatten(tasks, taskStamps, taskTombs), remote)
+            .filter { !it.deleted || now - it.updated < 90L * 24 * 3600 * 1000 }
+        val open = HashMap<Long, Boolean>()
+        fun walk(l: List<TaskNode>) { l.forEach { open[it.id] = it.open; walk(it.kids) } }
+        walk(tasks)
+        tasks = Sync.build(merged, open)
+        taskStamps = merged.filter { !it.deleted }.associate { it.id to it.updated }
+        taskTombs = merged.filter { it.deleted }.associate { it.id to it.updated }
+        lastSync = now
+        save()
+        return merged
+    }
     fun putCategories(c: List<Category>) { categories = c; save() }
     fun putHome(h: List<String>) { home = h; save() }
     /** [keep] false while dragging the hue bar: the colour changes live and is saved on release. */
@@ -295,6 +354,11 @@ object Store {
             .putBoolean("appNames", appNames)
             .putBoolean("hideDone", hideDone)
             .putBoolean("hideDoneHome", hideDoneHome)
+            .putString("syncRepo", syncRepo)
+            .putString("syncToken", syncToken)
+            .putLong("lastSync", lastSync)
+            .putString("taskStamps", JSONObject(taskStamps.mapKeys { it.key.toString() }).toString())
+            .putString("taskTombs", JSONObject(taskTombs.mapKeys { it.key.toString() }).toString())
             .putBoolean("swipeTabs", swipeTabs)
             .putString("pomoTone", pomoTone)
             .putBoolean("pomoVibrate", pomoVibrate)
@@ -308,6 +372,8 @@ object Store {
                 put("focus", cfg.focusMin); put("break", cfg.breakMin); put("rounds", cfg.rounds); put("goal", cfg.goalMin)
             }.toString())
             .putString("log", JSONObject(focusLog.mapKeys { it.key.toString() }).toString())
+            .putString("otherFocus", JSONObject(otherFocus.mapValues { (_, l) -> JSONObject(l.mapKeys { it.key.toString() }) }).toString())
+            .putLong("goalUpdated", goalUpdated)
             .putLong("nextId", nextId)
             .apply()
     }
@@ -327,6 +393,12 @@ object Store {
             appNames = p.getBoolean("appNames", true)
             hideDone = p.getBoolean("hideDone", false)
             hideDoneHome = p.getBoolean("hideDoneHome", false)
+            syncRepo = p.getString("syncRepo", "") ?: ""
+            syncToken = p.getString("syncToken", "") ?: ""
+            lastSync = p.getLong("lastSync", 0)
+            fun longs(k: String) = JSONObject(p.getString(k, "{}")!!).let { o -> o.keys().asSequence().associate { it.toLong() to o.getLong(it) } }
+            taskStamps = longs("taskStamps")
+            taskTombs = longs("taskTombs")
             swipeTabs = p.getBoolean("swipeTabs", true)
             pomoTone = p.getString("pomoTone", "") ?: ""
             pomoVibrate = p.getBoolean("pomoVibrate", true)
@@ -346,6 +418,12 @@ object Store {
             focusLog = JSONObject(p.getString("log", "{}")!!).let { o ->
                 o.keys().asSequence().associate { it.toLong() to o.getInt(it) }
             }
+            otherFocus = JSONObject(p.getString("otherFocus", "{}")!!).let { o ->
+                o.keys().asSequence().associateWith { d ->
+                    o.getJSONObject(d).let { l -> l.keys().asSequence().associate { it.toLong() to l.getInt(it) } }
+                }
+            }
+            goalUpdated = p.getLong("goalUpdated", 0)
             // Apps hidden before hidden apps lost their category: take them out, unless locked right now.
             val now = System.currentTimeMillis()
             val strip = hidden.filter { !isLocked(it, now) }.toSet()
@@ -455,7 +533,7 @@ object Pomodoro {
         val live = if (p.running && p.phase == "focus" && p.segStart > 0 && day == today())
             ((minOf(now, p.endsAt) - maxOf(p.segStart, LocalDate.ofEpochDay(day).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())) / 1000).toInt().coerceAtLeast(0)
         else 0
-        return (Store.focusLog[day] ?: 0) + live
+        return (Store.focusLog[day] ?: 0) + Store.otherFocus.values.sumOf { it[day] ?: 0 } + live
     }
 
     /** Monday of this week (epoch day). */

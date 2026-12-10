@@ -224,6 +224,7 @@ fun Field(
     size: TextUnit = 14.sp,
     keyboard: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     onDone: (() -> Unit)? = null,
+    password: Boolean = false,
 ) = BasicTextField(
     value = value,
     onValueChange = onChange,
@@ -233,6 +234,7 @@ fun Field(
     cursorBrush = SolidColor(accent()),
     keyboardOptions = keyboard,
     keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+    visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
     decorationBox = { inner ->
         Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Txt(placeholder, size, Muted, lines = 1)

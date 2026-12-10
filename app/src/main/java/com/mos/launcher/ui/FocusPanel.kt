@@ -75,8 +75,15 @@ private fun TasksCard(ui: Ui) {
             Lbl("${Tasks.pending(Store.tasks).size} left")
         }
         // Opens the full-screen New task window, in the folder last tapped here.
-        Btn("+  New task", Modifier.fillMaxWidth(), bg = Raised, weight = FontWeight.SemiBold) {
-            ui.taskEdit = TaskEdit(null, sel)
+        val scope = rememberCoroutineScope()
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            Btn("+  New task", Modifier.weight(1f), bg = Raised, weight = FontWeight.SemiBold) {
+                ui.taskEdit = TaskEdit(null, sel)
+            }
+            // Shown once a repo and token are set in Settings › Sync.
+            if (Store.syncRepo.isNotBlank() && Store.syncToken.isNotBlank()) {
+                Btn(if (ui.syncing) "Syncing…" else "Sync", Modifier.width(96.dp), bg = Raised, enabled = !ui.syncing) { ui.sync(scope) }
+            }
         }
         if (Store.tasks.isEmpty()) {
             Txt("Folders like Logical Programming / Prolog are made in the New task window.", 13.sp, Muted, modifier = Modifier.padding(4.dp))
