@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 const ACCENT: Color = Color::Rgb(255, 106, 43);
 const MUTED: Color = Color::Rgb(143, 143, 143);
 const TOMB_KEEP_MS: i64 = 90 * 24 * 3600 * 1000;
+const SETTINGS: usize = 9;
 const PRESETS: [(u32, u32, u32); 4] = [(25, 5, 4), (40, 5, 2), (50, 10, 2), (90, 15, 1)];
 
 // ---------- data ----------
@@ -85,9 +86,12 @@ struct Local_ {
     rounds: u32,
     #[serde(default)]
     last_sync: i64,
+    /// Auto-sync minutes chosen in the settings menu; overrides config.toml when set.
+    #[serde(default)]
+    auto_sync: Option<u64>,
 }
 impl Default for Local_ {
-    fn default() -> Self { Local_ { focus_min: 25, break_min: 5, rounds: 4, last_sync: 0 } }
+    fn default() -> Self { Local_ { focus_min: 25, break_min: 5, rounds: 4, last_sync: 0, auto_sync: None } }
 }
 
 #[derive(Deserialize, Default)]
@@ -228,7 +232,7 @@ enum Pane { All, Today }
 
 enum Input { NewTask(Option<i64>), NewFolder(Option<i64>), Edit(i64) }
 
-enum Mode { Normal, Typing(Input, String), Confirm(i64), Help }
+enum Mode { Normal, Typing(Input, String), Confirm(i64), Settings(usize) }
 
 #[derive(PartialEq, Clone, Copy, Debug)]
 enum Phase { Focus, Break }
@@ -270,7 +274,7 @@ impl App {
         let left = local.focus_min as i64 * 60_000;
         App {
             data, local, cfg, me: device(), pane: Pane::All, sel_all: 0, sel_today: 0, collapsed: HashSet::new(),
-            mode: Mode::Normal, status: "Press ? for keys. s syncs with the phone.".into(),
+            mode: Mode::Normal, status: String::new(),
             pomo: Pomo { phase: Phase::Focus, round: 1, running: false, left_ms: left, last: 0 },
             credit_ms: 0, quit: false, last_try: 0, data_path, local_path,
         }
@@ -482,13 +486,6 @@ impl App {
         self.save();
     }
 
-    fn cycle_preset(&mut self) {
-        let cur = (self.local.focus_min, self.local.break_min, self.local.rounds);
-        let i = PRESETS.iter().position(|p| *p == cur).map(|i| (i + 1) % PRESETS.len()).unwrap_or(0);
-        (self.local.focus_min, self.local.break_min, self.local.rounds) = PRESETS[i];
-        self.reset_pomo();
-        self.status = format!("Preset {}×{}", self.local.focus_min, self.local.rounds);
-    }
 
     fn change_goal(&mut self, by: i32) {
         let m = (self.goal_min() as i32 + by).clamp(15, 600) as u32;
@@ -570,9 +567,46 @@ impl App {
         Err("The file kept changing; try again".into())
     }
 
+    fn auto_min(&self) -> u64 { self.local.auto_sync.or(self.cfg.auto_sync_minutes).unwrap_or(30) }
+
+    /// Settings menu: ←/→ on row [i] changes it by [dir]; Enter on an action row runs it.
+    fn setting(&mut self, i: usize, dir: i32, term: Option<&mut ratatui::DefaultTerminal>) {
+        let fresh = !self.pomo.running && self.pomo.left_ms == self.phase_len(self.pomo.phase);
+        match i {
+            0 => {
+                let cur = (self.local.focus_min, self.local.break_min, self.local.rounds);
+                let n = PRESETS.len() as i32;
+                let at = PRESETS.iter().position(|p| *p == cur).map(|x| x as i32).unwrap_or(if dir > 0 { -1 } else { 0 });
+                (self.local.focus_min, self.local.break_min, self.local.rounds) = PRESETS[(at + dir).rem_euclid(n) as usize];
+                self.reset_pomo();
+            }
+            1 => self.local.focus_min = (self.local.focus_min as i32 + 5 * dir).clamp(5, 180) as u32,
+            2 => self.local.break_min = (self.local.break_min as i32 + dir).clamp(1, 60) as u32,
+            3 => self.local.rounds = (self.local.rounds as i32 + dir).clamp(1, 12) as u32,
+            4 => self.change_goal(15 * dir),
+            5 => {
+                const OPTS: [u64; 4] = [0, 15, 30, 60];
+                let at = OPTS.iter().position(|m| *m == self.auto_min()).unwrap_or(2) as i32;
+                self.local.auto_sync = Some(OPTS[(at + dir).rem_euclid(4) as usize]);
+                self.last_try = now_ms();
+            }
+            6 if dir == 0 => { self.reset_pomo(); self.status = "Pomodoro reset".into(); }
+            7 if dir == 0 => { self.tick(); self.next_phase(false); self.status = "Skipped to the next phase".into(); }
+            8 if dir == 0 => {
+                self.status = "Syncing…".into();
+                if let Some(t) = term { let _ = t.draw(|f| draw(f, self)); }
+                self.status = match self.sync() { Ok(m) => m, Err(e) => format!("Sync failed: {e}") };
+            }
+            _ => {}
+        }
+        // New lengths show at once when the timer hasn't started.
+        if (1..=3).contains(&i) && fresh { self.reset_pomo(); }
+        self.save();
+    }
+
     fn auto_every_ms(&self) -> i64 {
         if self.cfg.repo.is_none() { return 0; }
-        self.cfg.auto_sync_minutes.unwrap_or(30) as i64 * 60_000
+        self.auto_min() as i64 * 60_000
     }
 
     /// Syncs when the interval has passed since the last sync (or the last failed try).
@@ -596,7 +630,15 @@ impl App {
 
     fn key(&mut self, code: KeyCode, mods: KeyModifiers, term: Option<&mut ratatui::DefaultTerminal>) {
         match std::mem::replace(&mut self.mode, Mode::Normal) {
-            Mode::Help => {}
+            Mode::Settings(i) => match code {
+                KeyCode::Esc | KeyCode::Char('o') | KeyCode::Char('q') => {}
+                KeyCode::Up => self.mode = Mode::Settings(i.saturating_sub(1)),
+                KeyCode::Down => self.mode = Mode::Settings((i + 1).min(SETTINGS - 1)),
+                KeyCode::Left => { self.setting(i, -1, None); self.mode = Mode::Settings(i); }
+                KeyCode::Right => { self.setting(i, 1, None); self.mode = Mode::Settings(i); }
+                KeyCode::Enter => { self.setting(i, 0, term); self.mode = Mode::Settings(i); }
+                _ => self.mode = Mode::Settings(i),
+            },
             Mode::Confirm(id) => {
                 if matches!(code, KeyCode::Char('y') | KeyCode::Enter) {
                     let name = self.get(id).map(|t| t.name.clone()).unwrap_or_default();
@@ -628,6 +670,17 @@ impl App {
                     }
                 }
                 KeyCode::Backspace => { text.pop(); self.mode = Mode::Typing(kind, text); }
+                // Tab: put the new item at the top level instead of the selected folder (and back).
+                KeyCode::Tab => {
+                    let flip = |p: Option<i64>, here: Option<i64>| if p.is_some() { None } else { here };
+                    let here = self.target_folder();
+                    let kind = match kind {
+                        Input::NewTask(p) => Input::NewTask(flip(p, here)),
+                        Input::NewFolder(p) => Input::NewFolder(flip(p, here)),
+                        k => k,
+                    };
+                    self.mode = Mode::Typing(kind, text);
+                }
                 KeyCode::Char('u') if mods.contains(KeyModifiers::CONTROL) => { self.mode = Mode::Typing(kind, String::new()); }
                 KeyCode::Char(c) => { text.push(c); self.mode = Mode::Typing(kind, text); }
                 _ => { self.mode = Mode::Typing(kind, text); }
@@ -635,44 +688,37 @@ impl App {
             Mode::Normal => {
                 let sel = self.selected();
                 match code {
-                    KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
+                    KeyCode::Char('q') => self.quit = true,
                     KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => self.quit = true,
-                    KeyCode::Char('?') => self.mode = Mode::Help,
-                    KeyCode::Tab | KeyCode::BackTab | KeyCode::Left | KeyCode::Right | KeyCode::Char('h') | KeyCode::Char('l') => {
+                    KeyCode::Char('o') => self.mode = Mode::Settings(0),
+                    KeyCode::Tab => {
                         self.pane = if self.pane == Pane::All { Pane::Today } else { Pane::All };
                     }
-                    KeyCode::Down | KeyCode::Char('j') => match self.pane {
+                    KeyCode::Down => match self.pane {
                         Pane::All => self.sel_all += 1,
                         Pane::Today => self.sel_today += 1,
                     },
-                    KeyCode::Up | KeyCode::Char('k') => match self.pane {
+                    KeyCode::Up => match self.pane {
                         Pane::All => self.sel_all = self.sel_all.saturating_sub(1),
                         Pane::Today => self.sel_today = self.sel_today.saturating_sub(1),
                     },
-                    KeyCode::Char(' ') | KeyCode::Char('x') => if let Some(id) = sel {
+                    KeyCode::Char(' ') => if let Some(id) = sel {
                         if self.get(id).is_some_and(|t| !t.folder) { self.toggle_done(id); }
                     },
                     KeyCode::Enter => if let Some(id) = sel {
                         if self.get(id).is_some_and(|t| t.folder) {
                             if !self.collapsed.remove(&id) { self.collapsed.insert(id); }
-                        } else { self.toggle_done(id); }
+                        }
                     },
                     KeyCode::Char('t') => if let Some(id) = sel { self.toggle_plan(id) },
                     KeyCode::Char('a') => self.mode = Mode::Typing(Input::NewTask(self.target_folder()), String::new()),
                     KeyCode::Char('f') => self.mode = Mode::Typing(Input::NewFolder(self.target_folder()), String::new()),
-                    KeyCode::Char('A') => self.mode = Mode::Typing(Input::NewTask(None), String::new()),
-                    KeyCode::Char('F') => self.mode = Mode::Typing(Input::NewFolder(None), String::new()),
                     KeyCode::Char('e') => if let Some(t) = sel.and_then(|id| self.get(id)) {
                         let text = if t.folder { t.name.clone() } else { unparse(t) };
                         self.mode = Mode::Typing(Input::Edit(t.id), text);
                     },
-                    KeyCode::Char('d') | KeyCode::Delete => if let Some(id) = sel { self.mode = Mode::Confirm(id) },
+                    KeyCode::Char('d') => if let Some(id) = sel { self.mode = Mode::Confirm(id) },
                     KeyCode::Char('p') => self.toggle_pomo(),
-                    KeyCode::Char('r') => self.reset_pomo(),
-                    KeyCode::Char('n') => { self.tick(); self.next_phase(false); }
-                    KeyCode::Char('P') => self.cycle_preset(),
-                    KeyCode::Char('+') | KeyCode::Char('=') => self.change_goal(15),
-                    KeyCode::Char('-') => self.change_goal(-15),
                     KeyCode::Char('s') => {
                         self.status = "Syncing…".into();
                         if let Some(t) = term { let _ = t.draw(|f| draw(f, self)); }
@@ -725,44 +771,73 @@ fn task_line(t: &Item, indent: usize, folder_label: Option<String>) -> Line<'sta
     Line::from(spans)
 }
 
-fn draw(f: &mut Frame, app: &App) {
-    let [top, main, foot] = Layout::vertical([Constraint::Length(5), Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
+/// Big digits for the timer, 5 rows tall.
+fn big(text: &str) -> [String; 5] {
+    const G: [[&str; 5]; 11] = [
+        ["█████", "█   █", "█   █", "█   █", "█████"], ["  ██ ", "   █ ", "   █ ", "   █ ", "  ███"],
+        ["█████", "    █", "█████", "█    ", "█████"], ["█████", "    █", " ████", "    █", "█████"],
+        ["█   █", "█   █", "█████", "    █", "    █"], ["█████", "█    ", "█████", "    █", "█████"],
+        ["█████", "█    ", "█████", "█   █", "█████"], ["█████", "    █", "   █ ", "  █  ", "  █  "],
+        ["█████", "█   █", "█████", "█   █", "█████"], ["█████", "█   █", "█████", "    █", "█████"],
+        ["   ", " █ ", "   ", " █ ", "   "],
+    ];
+    let mut rows: [String; 5] = Default::default();
+    for (n, c) in text.chars().enumerate() {
+        let g = match c { '0'..='9' => &G[c as usize - '0' as usize], _ => &G[10] };
+        for (k, row) in rows.iter_mut().enumerate() { if n > 0 { row.push(' '); } row.push_str(g[k]); }
+    }
+    rows
+}
 
-    // Pomodoro and stats.
+fn draw(f: &mut Frame, app: &App) {
+    let [top, main, foot] = Layout::vertical([Constraint::Length(11), Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
+
+    // Pomodoro: a big timer, its phase, and a progress bar. Stats beside it.
     let [pomo_a, stats_a] = Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)]).areas(top);
     let p = &app.pomo;
     let secs = (p.left_ms + 999) / 1000;
-    let phase = if p.phase == Phase::Focus { "Focus" } else { "Break" };
-    let state = if p.running { "running" } else { "paused" };
-    let pb = panel(format!(" Pomodoro · {}×{} · {phase} · round {} of {} · {state} ", app.local.focus_min, app.local.rounds, p.round, app.local.rounds), false);
+    let focus = p.phase == Phase::Focus;
+    let color = if focus { ACCENT } else { Color::Rgb(90, 200, 250) };
+    let pb = panel(format!(" Pomodoro · {}×{} ", app.local.focus_min, app.local.rounds), false);
     let inner = pb.inner(pomo_a);
     f.render_widget(pb, pomo_a);
-    let [clock_a, bar_a, _] = Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+    let [head_a, _, digits_a, _, bar_a] = Layout::vertical([
+        Constraint::Length(1), Constraint::Length(1), Constraint::Length(5), Constraint::Length(1), Constraint::Length(1),
+    ]).areas(inner);
+    let state = if p.running { "" } else if p.left_ms == app.phase_len(p.phase) { "  ·  p to start" } else { "  ·  paused" };
     f.render_widget(Paragraph::new(Line::from(vec![
-        Span::styled(format!("{:02}:{:02}", secs / 60, secs % 60), Style::new().bold().fg(if p.running { Color::White } else { MUTED })),
-        Span::styled("   p start/pause · r reset · n skip · P preset", Style::new().fg(MUTED)),
-    ])), clock_a);
+        Span::styled(if focus { "FOCUS" } else { "BREAK" }, Style::new().fg(color).bold()),
+        Span::styled(format!("  ·  round {} of {}{state}", p.round, app.local.rounds), Style::new().fg(MUTED)),
+    ])).alignment(Alignment::Center), head_a);
+    let digits = big(&format!("{:02}:{:02}", secs / 60, secs % 60));
+    let dstyle = Style::new().fg(if p.running { Color::White } else { MUTED });
+    f.render_widget(Paragraph::new(digits.iter().map(|l| Line::styled(l.clone(), dstyle)).collect::<Vec<_>>())
+        .alignment(Alignment::Center), digits_a);
     let total = app.phase_len(p.phase).max(1);
+    let bar = Rect { x: bar_a.x + 2, width: bar_a.width.saturating_sub(4), ..bar_a };
     f.render_widget(Gauge::default().ratio(((total - p.left_ms) as f64 / total as f64).clamp(0.0, 1.0)).label("")
-        .gauge_style(Style::new().fg(if p.phase == Phase::Focus { ACCENT } else { Color::Rgb(90, 200, 250) }).bg(Color::Rgb(38, 38, 38))), bar_a);
+        .gauge_style(Style::new().fg(color).bg(Color::Rgb(38, 38, 38))), bar);
 
     let td = today();
     let week_start = td - (date(td).weekday().num_days_from_monday() as i64);
     let week: u64 = (week_start..=td).map(|d| app.day_sec(d)).sum();
     let goal = app.goal_min() as u64 * 60;
     let today_s = app.day_sec(td);
-    let sb = panel(" Focus stats · both devices ".into(), false);
+    let sb = panel(" Focus · phone + laptop ".into(), false);
     let si = sb.inner(stats_a);
     f.render_widget(sb, stats_a);
-    let [s1, s2] = Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(si);
+    let [_, s1, s2, s3, _, s4, s5] = Layout::vertical([Constraint::Length(1); 7]).areas(si);
+    let stat = |k: &str, v: String| Line::from(vec![Span::styled(format!("  {k:<9}"), Style::new().fg(MUTED)), Span::styled(v, Style::new().bold())]);
+    f.render_widget(Paragraph::new(stat("Today", dur(today_s))), s1);
+    f.render_widget(Paragraph::new(stat("Week", dur(week))), s2);
+    f.render_widget(Paragraph::new(stat("Streak", format!("{} days", app.streak()))), s3);
     f.render_widget(Paragraph::new(Line::from(vec![
-        Span::styled("Today ", Style::new().fg(MUTED)), Span::raw(dur(today_s)),
-        Span::styled("   Week ", Style::new().fg(MUTED)), Span::raw(dur(week)),
-        Span::styled("   Streak ", Style::new().fg(MUTED)), Span::raw(format!("{} days", app.streak())),
-    ])), s1);
-    f.render_widget(Gauge::default().ratio((today_s as f64 / goal.max(1) as f64).clamp(0.0, 1.0))
-        .label(Span::styled(format!("goal {} (+/-)", dur(goal)), Style::new().fg(Color::White)))
-        .gauge_style(Style::new().fg(ACCENT).bg(Color::Rgb(38, 38, 38))), s2);
+        Span::styled("  Goal     ", Style::new().fg(MUTED)),
+        Span::raw(format!("{} of {}", dur(today_s.min(goal)), dur(goal))),
+    ])), s4);
+    let gbar = Rect { x: s5.x + 2, width: s5.width.saturating_sub(4), ..s5 };
+    f.render_widget(Gauge::default().ratio((today_s as f64 / goal.max(1) as f64).clamp(0.0, 1.0)).label("")
+        .gauge_style(Style::new().fg(ACCENT).bg(Color::Rgb(38, 38, 38))), gbar);
 
     // Tasks: the whole tree, and Today.
     let [all_a, today_a] = Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)]).areas(main);
@@ -805,14 +880,28 @@ fn draw(f: &mut Frame, app: &App) {
             Rect { x: today_a.x + 1, y: today_a.y + 1, width: today_a.width.saturating_sub(2), height: 1 });
     }
 
-    // Status line.
+    // Key bar, or the last message for a moment.
     let synced = if app.local.last_sync > 0 {
-        chrono::DateTime::from_timestamp_millis(app.local.last_sync).map(|d| d.with_timezone(&Local).format("synced %d.%m %H:%M").to_string()).unwrap_or_default()
-    } else { "not synced yet".into() };
+        chrono::DateTime::from_timestamp_millis(app.local.last_sync).map(|d| d.with_timezone(&Local).format("synced %H:%M").to_string()).unwrap_or_default()
+    } else { "not synced".into() };
+    let keys: &[(&str, &str)] = match app.mode {
+        Mode::Settings(_) => &[("↑↓", "choose"), ("←→", "change"), ("Enter", "run"), ("Esc", "close")],
+        Mode::Typing(..) => &[("Enter", "save"), ("Tab", "top level / folder"), ("Esc", "cancel")],
+        Mode::Confirm(_) => &[("y", "delete"), ("n", "keep")],
+        Mode::Normal => &[("Tab", "pane"), ("↑↓", "move"), ("Space", "tick"), ("Enter", "fold"), ("t", "today"), ("a", "task"),
+            ("f", "folder"), ("e", "edit"), ("d", "delete"), ("p", "timer"), ("s", "sync"), ("o", "settings"), ("q", "quit")],
+    };
+    let mut spans = vec![Span::raw(" ")];
+    for (k, v) in keys {
+        spans.push(Span::styled(k.to_string(), Style::new().fg(ACCENT).bold()));
+        spans.push(Span::styled(format!(" {v}   "), Style::new().fg(MUTED)));
+    }
+    let [keys_a, msg_a] = Layout::horizontal([Constraint::Min(10), Constraint::Length((app.status.chars().count() + synced.len() + 6) as u16)]).areas(foot);
+    f.render_widget(Paragraph::new(Line::from(spans)), keys_a);
     f.render_widget(Paragraph::new(Line::from(vec![
-        Span::raw(format!(" {}", app.status)),
-        Span::styled(format!("   ·  {synced}  ·  ? keys"), Style::new().fg(MUTED)),
-    ])), foot);
+        Span::raw(app.status.clone()),
+        Span::styled(format!("  {synced} "), Style::new().fg(MUTED)),
+    ])).alignment(Alignment::Right), msg_a);
 
     // Popups.
     match &app.mode {
@@ -830,8 +919,8 @@ fn draw(f: &mut Frame, app: &App) {
             f.render_widget(Paragraph::new(vec![
                 Line::from(vec![Span::raw(text.clone()), Span::styled("▏", Style::new().fg(ACCENT))]),
                 Line::from(Span::styled(match kind {
-                    Input::NewFolder(_) => "Enter saves · Esc cancels",
-                    _ => ".d 22.12 .t 15:00 sets a date and time · Enter saves · Esc cancels",
+                    Input::NewFolder(_) => "",
+                    _ => ".d 22.12 .t 15:00 sets a date and time",
                 }, Style::new().fg(MUTED))),
             ]), inner);
         }
@@ -842,30 +931,36 @@ fn draw(f: &mut Frame, app: &App) {
             let what = if app.get(*id).is_some_and(|t| t.folder) { " and everything in it" } else { "" };
             f.render_widget(Paragraph::new(format!("Delete {name}{what}?  y / n")).block(panel(" Delete ".into(), true)), area);
         }
-        Mode::Help => {
-            let area = popup(f.area(), 60, 21);
+        Mode::Settings(sel) => {
+            let area = popup(f.area(), 64, SETTINGS as u16 + 1);
             f.render_widget(Clear, area);
-            let k = |a: &str, b: &str| Line::from(vec![Span::styled(format!("{a:<14}"), Style::new().fg(ACCENT)), Span::raw(b.to_string())]);
-            f.render_widget(Paragraph::new(vec![
-                k("Tab ← →", "switch between All tasks and Today"),
-                k("↑ ↓  j k", "move"),
-                k("Space  x", "tick / untick a task"),
-                k("Enter", "open or close a folder (tick on a task)"),
-                k("t", "pick for Today / unpick"),
-                k("a", "add a task (in the selected folder)"),
-                k("f", "add a folder (in the selected folder)"),
-                k("A  F", "add a task / folder at the top level"),
-                k("e", "edit (name .d 22.12 .t 15:00)"),
-                k("d", "delete"),
-                k("s", "sync with the phone (also automatic, see config)"),
-                Line::raw(""),
-                k("p", "start / pause the Pomodoro"),
-                k("r  n", "reset · skip to the next phase"),
-                k("P", "next preset (25×4, 40×2, 50×2, 90×1)"),
-                k("+  -", "daily goal ± 15 min (synced)"),
-                Line::raw(""),
-                k("q", "quit"),
-            ]).block(panel(" Keys · any key closes ".into(), true)), area);
+            let preset = PRESETS.iter().find(|p| **p == (app.local.focus_min, app.local.break_min, app.local.rounds))
+                .map(|p| format!("{}×{}", p.0, p.2)).unwrap_or_else(|| "custom".into());
+            let auto = match app.auto_min() { 0 => "off".to_string(), m => format!("every {m} min") };
+            let rows: [(&str, String); SETTINGS] = [
+                ("Preset", preset),
+                ("Focus", format!("{} min", app.local.focus_min)),
+                ("Break", format!("{} min", app.local.break_min)),
+                ("Rounds", app.local.rounds.to_string()),
+                ("Daily goal", format!("{}  (synced)", dur(app.goal_min() as u64 * 60))),
+                ("Auto sync", auto),
+                ("Reset Pomodoro", String::new()),
+                ("Skip to next phase", String::new()),
+                ("Sync now", app.cfg.repo.clone().unwrap_or_else(|| "set repo in config.toml".into())),
+            ];
+            let lines: Vec<Line> = rows.iter().enumerate().map(|(i, (k, v))| {
+                let on = i == *sel;
+                let action = i >= 6;
+                let val = if action { v.clone() } else { format!("‹ {v} ›") };
+                let st = if on { Style::new().bg(Color::Rgb(38, 38, 38)) } else { Style::new() };
+                Line::from(vec![
+                    Span::styled(format!(" {k:<20}"), st.fg(if on { Color::White } else { MUTED })),
+                    Span::styled(format!("{val:<40}"), st.fg(if on && !action { ACCENT } else if action { MUTED } else { Color::White })),
+                ])
+            }).collect();
+            let mut all = lines;
+            all.insert(6, Line::raw(""));
+            f.render_widget(Paragraph::new(all).block(panel(" Settings ".into(), true)), area);
         }
         Mode::Normal => {}
     }
@@ -897,7 +992,7 @@ fn main() -> std::io::Result<()> {
         for c in re.captures_iter(&keys) {
             let code = match c.get(1).map(|m| m.as_str()) {
                 Some("tab") => KeyCode::Tab, Some("enter") => KeyCode::Enter, Some("esc") => KeyCode::Esc,
-                Some("down") => KeyCode::Down, Some("space") => KeyCode::Char(' '), Some("up") => KeyCode::Up, Some("bs") => KeyCode::Backspace,
+                Some("down") => KeyCode::Down, Some("space") => KeyCode::Char(' '), Some("left") => KeyCode::Left, Some("right") => KeyCode::Right, Some("up") => KeyCode::Up, Some("bs") => KeyCode::Backspace,
                 Some(_) => continue,
                 None => KeyCode::Char(c[2].chars().next().unwrap()),
             };
