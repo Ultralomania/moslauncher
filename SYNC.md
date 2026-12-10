@@ -49,11 +49,10 @@ GitHub repo. They read and write it with the GitHub contents API. Sync is manual
 | `plan` | The day it was picked for Today. An unfinished pick carries over to later days. |
 | `updated` | When this item last changed, in milliseconds since 1970 (UTC). |
 | `deleted` | A tombstone. It is kept so a deletion reaches the other side. Tombstones are dropped after 90 days. |
-
-All days are counted from 1970-01-01 (epoch days, local date).
-
 | `focus` | Pomodoro focus time: per device, then per epoch day, in seconds. |
 | `goal` | The daily focus goal in minutes, and when it last changed. |
+
+All days are counted from 1970-01-01 (epoch days, local date).
 
 Running Pomodoro sessions are never synced, only the time they logged.
 
