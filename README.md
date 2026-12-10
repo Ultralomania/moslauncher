@@ -5,6 +5,8 @@ A minimalist Android home screen: pure black, a 4-column tile grid, one accent c
 Settings › Theme switches back to flat solid tiles. Settings › "Show app names in Apps" makes Apps icon-only.
 Settings › "Swipe between tabs" off makes Home, Focus and Apps change only from the bottom tabs.
 Accent: twelve swatches plus a Custom hue bar. Empty Home tiles show a single "–".
+Settings › "Hide completed tasks" makes ticked tasks disappear. A locked app opens after a 30-second wait
+(the bar fills, then drains back), with no sentence to type.
 Kotlin + Jetpack Compose, minSdk 26 (Android 8), targetSdk 37.
 
 ## Panels (swipe, or tap the bottom tiles)

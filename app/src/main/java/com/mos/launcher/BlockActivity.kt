@@ -30,6 +30,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,9 +59,12 @@ import com.mos.launcher.ui.countdown
 import kotlinx.coroutines.delay
 
 /**
- * Covers a locked app. To get through: wait 15 seconds, then type the sentence.
+ * Covers a locked app. To get through: wait while the bar fills and comes back (30 seconds).
  * Shows only this app's own countdown, nothing about its category.
  */
+/** Seconds to wait: half filling the bar, half emptying it. */
+private const val WAIT = 30f
+
 class BlockActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PKG = "pkg"
@@ -110,16 +115,24 @@ class BlockActivity : ComponentActivity() {
                 .getOrDefault(pkg)
         }
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-        var phrase by remember(pkg) { mutableStateOf("") }
-        LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(250) } }
+        // Every frame while the bar moves, so it glides; after that a few times a second is plenty.
+        LaunchedEffect(Unit) {
+            while (true) {
+                if ((now - openedAt) / 1000f < WAIT) withFrameMillis { now = System.currentTimeMillis() }
+                else { delay(250); now = System.currentTimeMillis() }
+            }
+        }
 
         val end = Store.lockEnd(pkg, now)
         // The lock ran out on its own while this screen was up: just open the app.
         LaunchedEffect(end == 0L && pkg.isNotEmpty()) { if (end == 0L && pkg.isNotEmpty()) open() }
 
         val waited = (now - openedAt) / 1000f
-        val ok = phrase.trim().lowercase().replace(Regex("\\s+"), " ") == PHRASE
-        val can = waited >= 15f && ok
+        val can = waited >= WAIT
+        // The bar fills left to right over the first half, then drains back over the second.
+        val half = WAIT / 2
+        val fill = if (waited < half) waited / half else 1f - (waited - half) / half
+        val fromRight = waited >= half
 
         MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Bg)) {
             Column(
@@ -137,26 +150,15 @@ class BlockActivity : ComponentActivity() {
                     }
                     Tile(Modifier.fillMaxWidth(), pad = 16.dp, arrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Lbl("1 · Wait 15 seconds")
-                            Lbl(if (waited >= 15f) "Done" else "00:%02d".format(kotlin.math.ceil(15f - waited).toInt()))
+                            Lbl(if (can) "Unlocked" else "Wait")
+                            Lbl(if (can) "" else "00:%02d".format(kotlin.math.ceil(WAIT - waited).toInt()))
                         }
-                        Box(Modifier.fillMaxWidth().height(4.dp).clip(Shape).background(Raised)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth((waited / 15f).coerceIn(0f, 1f)).background(Color.White))
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(Shape).background(Raised)) {
+                            if (!can) Box(
+                                Modifier.align(if (fromRight) Alignment.CenterEnd else Alignment.CenterStart)
+                                    .fillMaxHeight().fillMaxWidth(fill.coerceIn(0f, 1f)).background(Color.White)
+                            )
                         }
-                    }
-                    Tile(Modifier.fillMaxWidth(), pad = 16.dp, arrangement = Arrangement.spacedBy(10.dp)) {
-                        Lbl("2 · Type this sentence")
-                        Txt("I am choosing to break my focus", 15.sp)
-                        Field(
-                            phrase, { phrase = it }, "Type it here", Modifier.fillMaxWidth(),
-                            border = if (ok) Color.White else Edge,
-                            keyboard = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.None,
-                                autoCorrectEnabled = false,
-                                keyboardType = KeyboardType.Text,
-                                imeAction = ImeAction.Done,
-                            ),
-                        )
                     }
                     Spacer(Modifier.height(6.dp))
                 }

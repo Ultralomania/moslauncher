@@ -102,7 +102,6 @@ val PRESETS = listOf(
 const val FOCUS_SEC = 25 * 60
 const val BREAK_SEC = 5 * 60
 const val UNLOCK_MS = 5 * 60_000L
-const val PHRASE = "i am choosing to break my focus"
 
 val ACCENTS = listOf(
     0xFFFF6A2BL, 0xFFFFA62BL, 0xFFFFD23FL, 0xFF9BE15DL, 0xFF6EE7A8L, 0xFF2DD4BFL,
@@ -131,6 +130,8 @@ object Store {
     var glass by mutableStateOf(true); private set
     /** App names under the icons in the Apps panel. */
     var appNames by mutableStateOf(true); private set
+    /** Ticked tasks vanish from Focus and the Today tile instead of staying crossed out. */
+    var hideDone by mutableStateOf(false); private set
     /** Swipe left and right between Home, Focus and Apps; off means the bottom tabs only. */
     var swipeTabs by mutableStateOf(true); private set
     var pomoSound by mutableStateOf(true); private set
@@ -207,6 +208,7 @@ object Store {
     fun putPomoSound(on: Boolean) { pomoSound = on; save() }
     fun putGlass(on: Boolean) { glass = on; save() }
     fun putAppNames(on: Boolean) { appNames = on; save() }
+    fun putHideDone(on: Boolean) { hideDone = on; save() }
     fun putSwipeTabs(on: Boolean) { swipeTabs = on; save() }
     fun putPomoTone(uri: String) { pomoTone = uri; save() }
     fun putPomoVibrate(on: Boolean) { pomoVibrate = on; save() }
@@ -287,6 +289,7 @@ object Store {
             .putBoolean("pomoSound", pomoSound)
             .putBoolean("glass", glass)
             .putBoolean("appNames", appNames)
+            .putBoolean("hideDone", hideDone)
             .putBoolean("swipeTabs", swipeTabs)
             .putString("pomoTone", pomoTone)
             .putBoolean("pomoVibrate", pomoVibrate)
@@ -317,6 +320,7 @@ object Store {
             pomoSound = p.getBoolean("pomoSound", true)
             glass = p.getBoolean("glass", true)
             appNames = p.getBoolean("appNames", true)
+            hideDone = p.getBoolean("hideDone", false)
             swipeTabs = p.getBoolean("swipeTabs", true)
             pomoTone = p.getString("pomoTone", "") ?: ""
             pomoVibrate = p.getBoolean("pomoVibrate", true)
