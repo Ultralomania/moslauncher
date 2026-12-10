@@ -48,6 +48,9 @@ import com.mos.launcher.Pomodoro
 import com.mos.launcher.Store
 import com.mos.launcher.Sys
 import com.mos.launcher.Tasks
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import kotlinx.coroutines.delay
 import com.mos.launcher.TaskNode
 import com.mos.launcher.hm
 import java.time.Instant
@@ -94,7 +97,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             NextEventTile(ui, Modifier.weight(1f).height(172.dp))
-            MediaTile(now, Modifier.weight(1f).height(172.dp))
+            MediaTile(Modifier.weight(1f).height(172.dp))
         }
 
         // Today's tasks, picked from the backlog in Focus. Tap to check one off.
@@ -174,9 +177,14 @@ private fun NextEventTile(ui: Ui, modifier: Modifier) {
 
 /** What's playing, with previous / play-pause / next. Tap the text to open the player. */
 @Composable
-private fun MediaTile(@Suppress("UNUSED_PARAMETER") now: Long, modifier: Modifier) { // now: redraw the time every tick
+private fun MediaTile(modifier: Modifier) {
     val ctx = LocalContext.current
     val np = com.mos.launcher.Media.now
+    // Redraw the time and bar twice a second while playing. (Passing the launcher's clock in as an
+    // unused parameter didn't work: Compose ignores unused parameters when deciding what to redraw.)
+    var tick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(np?.playing) { while (np?.playing == true) { delay(500); tick++ } }
+    if (tick < 0) return // reads tick, so this tile redraws on each one
     val allowed = com.mos.launcher.Media.allowed(ctx)
     Column(
         modifier.surface().padding(14.dp),
@@ -311,7 +319,7 @@ private fun TodayTile(goFocus: () -> Unit) {
             Lbl(if (list.isEmpty()) "Today" else "Today · $left left")
             if (list.isNotEmpty()) Lbl("${list.size - left} of ${list.size} done", if (left == 0) accent() else Muted)
         }
-        val shown = if (Store.hideDoneHome) list.filter { !it.second.done } else list
+        val shown = if (Store.hideDoneHome) list.filter { !Tasks.hidden(it.second) } else list
         if (shown.isEmpty()) Empty()
         shown.forEach { (folder, t) ->
             Row(

@@ -109,7 +109,7 @@ private fun TaskRows(
     onSelect: (TaskNode) -> Unit, onLong: (TaskNode) -> Unit,
 ) {
     // "Hide completed tasks": a task disappears as soon as it is ticked.
-    nodes.filter { it.folder || !it.done || !Store.hideDone }.forEach { n ->
+    nodes.filter { it.folder || !Store.hideDone || !Tasks.hidden(it) }.forEach { n ->
         val indent = (8 + depth * 18).dp
         if (n.folder) {
             val isSel = n.id == sel

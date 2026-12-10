@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.mos.launcher.Tasks
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
@@ -109,9 +110,9 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     // Coming back from an app must not reopen the keyboard for a search box that still had focus.
-    LaunchedEffect(ui.resumes) { focus.clearFocus(true); keyboard?.hide(); ui.reload(ctx) }
+    LaunchedEffect(ui.resumes) { focus.clearFocus(true); keyboard?.hide(); Tasks.justDone.clear(); ui.reload(ctx) }
     // Leaving the Apps panel also drops the search focus.
-    LaunchedEffect(Unit) { snapshotFlow { pager.currentPage }.collect { focus.clearFocus(true); keyboard?.hide() } }
+    LaunchedEffect(Unit) { snapshotFlow { pager.currentPage }.collect { focus.clearFocus(true); keyboard?.hide(); Tasks.justDone.clear() } }
     LaunchedEffect(Store.hideStatus) { applyStatusBar() }
     LaunchedEffect(ui.homeRequests) {
         if (ui.homeRequests > 0) { ui.settings = false; ui.taskEdit = null }

@@ -13,6 +13,7 @@ import android.provider.Telephony
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
@@ -479,6 +480,13 @@ object Pomodoro {
 data class TaskEntry(val name: String, val due: Long?, val dueMin: Int?)
 
 object Tasks {
+    /**
+     * Tasks ticked since you came to this tab. With "Hide completed tasks" on they stay
+     * visible (crossed out, so a mis-tap can be undone) until you switch tabs or leave the launcher.
+     */
+    val justDone = mutableStateListOf<Long>()
+    fun hidden(t: TaskNode) = t.done && t.id !in justDone
+
     private val DATE = Regex("""(?i)(?:^|\s)\.d\s*(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?(?=\s|$)""")
     private val TIME = Regex("""(?i)(?:^|\s)\.t\s*(\d{1,2})(?:[:.](\d{2}))?(?=\s|$)""")
 
@@ -593,7 +601,8 @@ object Tasks {
     }
 
     fun toggleDone(id: Long) = Store.putTasks(map(Store.tasks, id) {
-        if (it.done) it.copy(done = false, doneDay = null) else it.copy(done = true, doneDay = today())
+        if (it.done) it.copy(done = false, doneDay = null).also { justDone.remove(id) }
+        else it.copy(done = true, doneDay = today()).also { justDone.add(id) }
     })
 
     /** Tasks due today can't be un-picked; change their due date instead. */
