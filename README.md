@@ -101,8 +101,8 @@ Open Settings by long-pressing the clock, or with the link at the bottom of Apps
 ### Sync with a laptop
 
 Tasks and Pomodoro stats sync with **mos-tasks**, a terminal app for Linux in [`tui/`](tui/), through
-a private GitHub repo. Sync only happens when you press Sync: in Settings › Sync, or with the button
-next to *New task* in Focus.
+a private GitHub repo. Sync only happens when you ask: the **Sync** button next to *New task* in Focus,
+a **long-press on the Today tile** on Home, or Settings › Sync. On the laptop, press `s` in mos-tasks.
 
 - Each task keeps the time of its last change, and the newer edit wins. Deletions sync too.
 - Focus time from both devices adds up in the stats.

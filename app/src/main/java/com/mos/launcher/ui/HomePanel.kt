@@ -101,7 +101,11 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         }
 
         // Today's tasks, picked from the backlog in Focus. Tap to check one off.
-        TodayTile(goFocus)
+        val syncScope = rememberCoroutineScope()
+        // Long-press Today to sync tasks with the laptop (once Settings › Sync is set up).
+        TodayTile(goFocus, onSync = if (Store.syncRepo.isNotBlank() && Store.syncToken.isNotBlank()) {
+            { ui.say("Syncing…", 20_000); ui.sync(syncScope) }
+        } else null, syncing = ui.syncing)
 
         // App tiles: icons only, no text. Locked apps dim and show their own countdown.
         val apps = Store.home.filter { p -> p !in Store.hidden && ui.apps.any { it.pkg == p } }
@@ -310,13 +314,13 @@ fun dueLabel(due: Long, today: Long): String {
 }
 
 @Composable
-private fun TodayTile(goFocus: () -> Unit) {
+private fun TodayTile(goFocus: () -> Unit, onSync: (() -> Unit)?, syncing: Boolean) {
     val list = Tasks.todayList()
     val today = LocalDate.now().toEpochDay()
     val left = list.count { !it.second.done }
-    Tile(Modifier.fillMaxWidth(), onClick = goFocus, arrangement = Arrangement.spacedBy(8.dp)) {
+    Tile(Modifier.fillMaxWidth(), onClick = goFocus, onLong = onSync, arrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Lbl(if (list.isEmpty()) "Today" else "Today · $left left")
+            Lbl((if (list.isEmpty()) "Today" else "Today · $left left") + if (syncing) " · syncing" else "")
             if (list.isNotEmpty()) Lbl("${list.size - left} of ${list.size} done", if (left == 0) accent() else Muted)
         }
         val shown = if (Store.hideDoneHome) list.filter { !Tasks.hidden(it.second) } else list
