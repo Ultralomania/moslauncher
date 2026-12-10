@@ -29,6 +29,7 @@ Then create `~/.config/mos-tasks/config.toml`:
 ```toml
 repo = "you/your-private-tasks-repo"
 # token = "github_pat_..."   # optional
+auto_sync_minutes = 30         # sync on its own while open, on start and on quit; 0 = only with s
 ```
 
 Without a token in the config, mos-tasks uses `MOS_TASKS_TOKEN`, or else the GitHub login git already

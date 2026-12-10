@@ -72,17 +72,21 @@ class Ui {
     var battery by mutableIntStateOf(-1)
     var charging by mutableStateOf(false)
     var syncing by mutableStateOf(false)
+    /** When an automatic sync was last tried, so a failing one waits a full interval before retrying. */
+    var lastAutoTry = 0L
 
     /** Runs a task sync (Settings › Sync, or the Sync button in Focus) and toasts the outcome. */
-    fun sync(scope: kotlinx.coroutines.CoroutineScope) {
+    fun sync(scope: kotlinx.coroutines.CoroutineScope, quiet: Boolean = false) {
         if (syncing) return
+        lastAutoTry = System.currentTimeMillis()
         syncing = true
         scope.launch {
             val msg = try { com.mos.launcher.Sync.run() }
             catch (e: com.mos.launcher.Sync.Failed) { e.message ?: "Sync failed" }
             catch (e: Exception) { "Sync failed: no connection?" }
             syncing = false
-            say(msg, 3500)
+            // Automatic syncs stay silent unless something went wrong.
+            if (!quiet || !msg.startsWith("Synced")) say(msg, 3500)
         }
     }
     /** The task being added or edited in the full-screen task window, or null when it is closed. */
@@ -133,6 +137,17 @@ fun LauncherApp(ui: Ui, applyStatusBar: () -> Unit = {}) {
         // Never yank the page away while a finger is moving it.
         if (ui.homeRequests > 0 && !pager.isScrollInProgress) {
             if (ui.homeAnimate) pager.animateScrollToPage(0) else pager.scrollToPage(0)
+        }
+    }
+    // Automatic task sync (Settings › Sync): checked every minute while the launcher runs,
+    // and right away when you come back to it.
+    LaunchedEffect(ui.resumes) {
+        while (true) {
+            val every = Store.syncEvery * 60_000L
+            val now = System.currentTimeMillis()
+            if (every > 0 && Store.syncRepo.isNotBlank() && Store.syncToken.isNotBlank() &&
+                now - maxOf(Store.lastSync, ui.lastAutoTry) >= every) ui.sync(scope, quiet = true)
+            delay(60_000)
         }
     }
     // Weather refreshes itself at most every 30 minutes; check every 10.

@@ -94,6 +94,8 @@ impl Default for Local_ {
 struct Config {
     repo: Option<String>,
     token: Option<String>,
+    /// Sync on its own every this many minutes while open (and on start and quit). 0 = only with `s`.
+    auto_sync_minutes: Option<u64>,
 }
 
 fn now_ms() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64 }
@@ -247,6 +249,7 @@ struct App {
     pomo: Pomo,
     credit_ms: i64,
     quit: bool,
+    last_try: i64,
     data_path: PathBuf,
     local_path: PathBuf,
 }
@@ -269,7 +272,7 @@ impl App {
             data, local, cfg, me: device(), pane: Pane::All, sel_all: 0, sel_today: 0, collapsed: HashSet::new(),
             mode: Mode::Normal, status: "Press ? for keys. s syncs with the phone.".into(),
             pomo: Pomo { phase: Phase::Focus, round: 1, running: false, left_ms: left, last: 0 },
-            credit_ms: 0, quit: false, data_path, local_path,
+            credit_ms: 0, quit: false, last_try: 0, data_path, local_path,
         }
     }
 
@@ -567,6 +570,21 @@ impl App {
         Err("The file kept changing; try again".into())
     }
 
+    fn auto_every_ms(&self) -> i64 {
+        if self.cfg.repo.is_none() { return 0; }
+        self.cfg.auto_sync_minutes.unwrap_or(30) as i64 * 60_000
+    }
+
+    /// Syncs when the interval has passed since the last sync (or the last failed try).
+    fn auto_sync(&mut self, term: &mut ratatui::DefaultTerminal) {
+        let every = self.auto_every_ms();
+        if every == 0 || now_ms() - self.local.last_sync.max(self.last_try) < every { return; }
+        self.last_try = now_ms();
+        self.status = "Syncing…".into();
+        let _ = term.draw(|f| draw(f, self));
+        self.status = match self.sync() { Ok(m) => format!("{m} (auto)"), Err(e) => format!("Auto sync failed: {e}") };
+    }
+
     // ---------- keys ----------
 
     fn clamp(&mut self) {
@@ -839,7 +857,7 @@ fn draw(f: &mut Frame, app: &App) {
                 k("A  F", "add a task / folder at the top level"),
                 k("e", "edit (name .d 22.12 .t 15:00)"),
                 k("d", "delete"),
-                k("s", "sync with the phone"),
+                k("s", "sync with the phone (also automatic, see config)"),
                 Line::raw(""),
                 k("p", "start / pause the Pomodoro"),
                 k("r  n", "reset · skip to the next phase"),
@@ -898,6 +916,7 @@ fn main() -> std::io::Result<()> {
     let res = (|| -> std::io::Result<()> {
         while !app.quit {
             app.tick();
+            app.auto_sync(&mut term);
             term.draw(|f| draw(f, &app))?;
             if event::poll(Duration::from_millis(250))? {
                 if let Event::Key(k) = event::read()? {
@@ -909,6 +928,12 @@ fn main() -> std::io::Result<()> {
     })();
     app.tick();
     app.save();
+    // With auto sync on, leave the repo up to date on the way out.
+    if res.is_ok() && app.auto_every_ms() > 0 {
+        app.status = "Syncing before quitting…".into();
+        let _ = term.draw(|f| draw(f, &app));
+        if let Err(e) = app.sync() { ratatui::restore(); eprintln!("Sync on quit failed: {e}"); return res; }
+    }
     ratatui::restore();
     res
 }

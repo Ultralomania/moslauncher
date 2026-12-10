@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.provider.Telephony
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
@@ -139,6 +140,8 @@ object Store {
     var syncRepo by mutableStateOf(""); private set
     var syncToken by mutableStateOf(""); private set
     var lastSync by mutableLongStateOf(0L); private set
+    /** Sync on its own every this many minutes while the launcher runs; 0 = only by hand. */
+    var syncEvery by mutableIntStateOf(30); private set
     /** When each task last changed, and deleted ones (tombstones), so sync can tell which copy is newer. */
     private var taskStamps: Map<Long, Long> = emptyMap()
     private var taskTombs: Map<Long, Long> = emptyMap()
@@ -222,6 +225,7 @@ object Store {
         tasks = t; save()
     }
 
+    fun putSyncEvery(min: Int) { syncEvery = min; save() }
     fun putSync(repo: String, token: String) { syncRepo = repo.trim(); syncToken = token.trim(); save() }
 
     /** Merges [remote] into the local tasks and returns the merged list to write back. */
@@ -357,6 +361,7 @@ object Store {
             .putString("syncRepo", syncRepo)
             .putString("syncToken", syncToken)
             .putLong("lastSync", lastSync)
+            .putInt("syncEvery", syncEvery)
             .putString("taskStamps", JSONObject(taskStamps.mapKeys { it.key.toString() }).toString())
             .putString("taskTombs", JSONObject(taskTombs.mapKeys { it.key.toString() }).toString())
             .putBoolean("swipeTabs", swipeTabs)
@@ -396,6 +401,7 @@ object Store {
             syncRepo = p.getString("syncRepo", "") ?: ""
             syncToken = p.getString("syncToken", "") ?: ""
             lastSync = p.getLong("lastSync", 0)
+            syncEvery = p.getInt("syncEvery", 30)
             fun longs(k: String) = JSONObject(p.getString(k, "{}")!!).let { o -> o.keys().asSequence().associate { it.toLong() to o.getLong(it) } }
             taskStamps = longs("taskStamps")
             taskTombs = longs("taskTombs")

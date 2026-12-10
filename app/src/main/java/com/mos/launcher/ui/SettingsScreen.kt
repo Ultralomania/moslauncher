@@ -180,9 +180,19 @@ fun SettingsScreen(ui: Ui, onClose: () -> Unit) {
                         ui.sync(scope)
                     }
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Txt("Auto sync", 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                        listOf(0 to "Off", 15 to "15m", 30 to "30m", 60 to "1h").forEach { (m, label) ->
+                            val on = Store.syncEvery == m
+                            Btn(label, Modifier.width(52.dp), height = 36.dp, size = 13.sp,
+                                bg = if (on) Color.White else Raised, fg = if (on) Color.Black else Color.White) { Store.putSyncEvery(m) }
+                        }
+                    }
+                }
                 Txt(
                     if (Store.lastSync > 0) "Last synced " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Store.lastSync))
-                    else "Syncs only when you tap Sync. The newest edit of each task wins.",
+                    else "The newest edit of each task wins. Sync by hand: the Sync button in Focus, or long-press Today.",
                     12.sp, Muted,
                 )
             }
