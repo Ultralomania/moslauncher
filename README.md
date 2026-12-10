@@ -37,7 +37,7 @@ permissions. Back or Done closes it.
 The status bar is hidden; swipe down from the top edge to see it and your notifications (toggle in settings).
 
 A locked app's tile dims and shows that app's own countdown. Opening it shows the unlock screen:
-wait 15 seconds, then type "I am choosing to break my focus" to open it for 5 minutes.
+wait 30 seconds while the bar fills and drains back, then open it for 5 minutes.
 While a category is locked, its schedule can't be changed and its apps can't be moved out.
 
 With gesture navigation an edge swipe is Android's Back gesture. In the launcher it turns the page the
