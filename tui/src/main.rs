@@ -322,6 +322,21 @@ impl App {
         out
     }
 
+    /// The folders an item sits in, outermost first.
+    fn path_of(&self, t: &Item, folders: &HashSet<i64>) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        let mut cur = self.parent_of(t, folders);
+        while let Some(id) = cur {
+            if !seen.insert(id) { break; }
+            let Some(f) = self.get(id) else { break };
+            out.push(f.name.clone());
+            cur = self.parent_of(f, folders);
+        }
+        out.reverse();
+        out
+    }
+
     fn due_now(t: &Item, today: i64) -> bool { !t.folder && t.due.is_some_and(|d| d <= today) }
     fn planned(t: &Item, today: i64) -> bool { !t.folder && (t.plan.is_some_and(|p| p <= today) || Self::due_now(t, today)) }
 
@@ -747,6 +762,13 @@ fn panel(title: String, focused: bool) -> Block<'static> {
         .title(Span::styled(title, Style::new().fg(if focused { Color::White } else { MUTED }).bold()))
 }
 
+/// "School / Logic / Prolog"; deeper or long paths become "School / … / Prolog". Same as the phone.
+fn short_path(path: &[String]) -> String {
+    let full = path.join(" / ");
+    if path.len() <= 2 || (path.len() == 3 && full.chars().count() <= 38) { full }
+    else { format!("{} / … / {}", path[0], path[path.len() - 1]) }
+}
+
 fn task_line(t: &Item, indent: usize, folder_label: Option<String>) -> Line<'static> {
     let td = today();
     let mut spans = vec![Span::raw("  ".repeat(indent))];
@@ -789,11 +811,38 @@ fn big(text: &str) -> [String; 5] {
     rows
 }
 
-fn draw(f: &mut Frame, app: &App) {
-    let [top, main, foot] = Layout::vertical([Constraint::Length(11), Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
+/// Bigger digits for the timer: a 5×7 font with each dot two columns wide, so a digit is 10 by 7.
+fn big_hi(text: &str) -> Vec<String> {
+    const G: [[&str; 7]; 11] = [
+        ["█████", "█   █", "█   █", "█   █", "█   █", "█   █", "█████"],
+        ["  ██ ", "   █ ", "   █ ", "   █ ", "   █ ", "   █ ", "  ███"],
+        ["█████", "    █", "    █", "█████", "█    ", "█    ", "█████"],
+        ["█████", "    █", "    █", " ████", "    █", "    █", "█████"],
+        ["█   █", "█   █", "█   █", "█████", "    █", "    █", "    █"],
+        ["█████", "█    ", "█    ", "█████", "    █", "    █", "█████"],
+        ["█████", "█    ", "█    ", "█████", "█   █", "█   █", "█████"],
+        ["█████", "    █", "    █", "   █ ", "  █  ", "  █  ", "  █  "],
+        ["█████", "█   █", "█   █", "█████", "█   █", "█   █", "█████"],
+        ["█████", "█   █", "█   █", "█████", "    █", "    █", "█████"],
+        ["   ", "   ", " █ ", "   ", " █ ", "   ", "   "],
+    ];
+    let mut rows = vec![String::new(); 7];
+    for (n, c) in text.chars().enumerate() {
+        let g = match c { '0'..='9' => &G[c as usize - '0' as usize], _ => &G[10] };
+        for (k, row) in rows.iter_mut().enumerate() {
+            if n > 0 { row.push_str("  "); }
+            for ch in g[k].chars() { row.push(ch); row.push(ch); }
+        }
+    }
+    rows
+}
 
-    // Pomodoro: a big timer, its phase, and a progress bar. Stats beside it.
-    let [pomo_a, stats_a] = Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)]).areas(top);
+fn draw(f: &mut Frame, app: &App) {
+    // Left: Today above All tasks. Right: the Pomodoro with a big clock, and focus stats under it.
+    let [body, foot] = Layout::vertical([Constraint::Min(3), Constraint::Length(1)]).areas(f.area());
+    let right_w = if body.width >= 110 { 62 } else { (body.width / 2).max(30) };
+    let [left_a, right_a] = Layout::horizontal([Constraint::Min(20), Constraint::Length(right_w)]).areas(body);
+    let [pomo_a, stats_a] = Layout::vertical([Constraint::Min(9), Constraint::Length(9)]).areas(right_a);
     let p = &app.pomo;
     let secs = (p.left_ms + 999) / 1000;
     let focus = p.phase == Phase::Focus;
@@ -801,20 +850,24 @@ fn draw(f: &mut Frame, app: &App) {
     let pb = panel(format!(" Pomodoro · {}×{} ", app.local.focus_min, app.local.rounds), false);
     let inner = pb.inner(pomo_a);
     f.render_widget(pb, pomo_a);
-    let [head_a, _, digits_a, _, bar_a] = Layout::vertical([
-        Constraint::Length(1), Constraint::Length(1), Constraint::Length(5), Constraint::Length(1), Constraint::Length(1),
+    let clock = format!("{:02}:{:02}", secs / 60, secs % 60);
+    // The big clock when there's room for it, the smaller one otherwise.
+    let digits: Vec<String> = if inner.width >= 56 && inner.height >= 12 { big_hi(&clock) } else { big(&clock).to_vec() };
+    let dh = digits.len() as u16;
+    let [_, head_a, _, digits_a, _, bar_a, _] = Layout::vertical([
+        Constraint::Fill(1), Constraint::Length(1), Constraint::Length(1), Constraint::Length(dh), Constraint::Length(1), Constraint::Length(1), Constraint::Fill(1),
     ]).areas(inner);
     let state = if p.running { "" } else if p.left_ms == app.phase_len(p.phase) { "  ·  p to start" } else { "  ·  paused" };
     f.render_widget(Paragraph::new(Line::from(vec![
         Span::styled(if focus { "FOCUS" } else { "BREAK" }, Style::new().fg(color).bold()),
         Span::styled(format!("  ·  round {} of {}{state}", p.round, app.local.rounds), Style::new().fg(MUTED)),
     ])).alignment(Alignment::Center), head_a);
-    let digits = big(&format!("{:02}:{:02}", secs / 60, secs % 60));
     let dstyle = Style::new().fg(if p.running { Color::White } else { MUTED });
     f.render_widget(Paragraph::new(digits.iter().map(|l| Line::styled(l.clone(), dstyle)).collect::<Vec<_>>())
         .alignment(Alignment::Center), digits_a);
     let total = app.phase_len(p.phase).max(1);
-    let bar = Rect { x: bar_a.x + 2, width: bar_a.width.saturating_sub(4), ..bar_a };
+    let bw = (digits[0].chars().count() as u16).min(bar_a.width);
+    let bar = Rect { x: bar_a.x + (bar_a.width - bw) / 2, width: bw, ..bar_a };
     f.render_widget(Gauge::default().ratio(((total - p.left_ms) as f64 / total as f64).clamp(0.0, 1.0)).label("")
         .gauge_style(Style::new().fg(color).bg(Color::Rgb(38, 38, 38))), bar);
 
@@ -839,8 +892,11 @@ fn draw(f: &mut Frame, app: &App) {
     f.render_widget(Gauge::default().ratio((today_s as f64 / goal.max(1) as f64).clamp(0.0, 1.0)).label("")
         .gauge_style(Style::new().fg(ACCENT).bg(Color::Rgb(38, 38, 38))), gbar);
 
-    // Tasks: the whole tree, and Today.
-    let [all_a, today_a] = Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)]).areas(main);
+    // Tasks: Today on top (as tall as it needs, up to about half), the whole tree under it.
+    let n_today = app.today_list().len() as u16;
+    let [today_a, all_a] = Layout::vertical([
+        Constraint::Length((n_today.max(1) + 2).min(left_a.height / 2).max(3)), Constraint::Min(3),
+    ]).areas(left_a);
     let rows = app.tree();
     let left = app.live().filter(|t| !t.folder && !t.done).count();
     let items: Vec<ListItem> = rows.iter().filter_map(|r| app.get(r.id).map(|t| (r, t))).map(|(r, t)| {
@@ -869,7 +925,7 @@ fn draw(f: &mut Frame, app: &App) {
     let folders = app.folders();
     let done = ids.iter().filter(|id| app.get(**id).is_some_and(|t| t.done)).count();
     let items: Vec<ListItem> = ids.iter().filter_map(|id| app.get(*id)).map(|t| {
-        let fname = app.parent_of(t, &folders).and_then(|p| app.get(p)).map(|p| p.name.clone()).unwrap_or_default();
+        let fname = short_path(&app.path_of(t, &folders));
         ListItem::new(task_line(t, 0, Some(fname)))
     }).collect();
     let mut st = ListState::default().with_selected(if ids.is_empty() { None } else { Some(app.sel_today) });

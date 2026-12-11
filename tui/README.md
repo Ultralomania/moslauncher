@@ -4,27 +4,24 @@ The MOS launcher's tasks and Pomodoro in a terminal (Rust + ratatui). It syncs w
 a private GitHub repo. See [../SYNC.md](../SYNC.md) for the format.
 
 ```
-╭ Pomodoro · 25×4 ─────────────────────────────────────╮╭ Focus · phone + laptop ──────────────╮
-│        FOCUS  ·  round 1 of 4  ·  p to start         ││                                      │
-│                                                      ││  Today    1h 5m                      │
-│            █████ █████     █████ █████               ││  Week     6h 20m                     │
-│                █ █      █  █   █ █   █               ││  Streak   3 days                     │
-│            █████ █████     █   █ █   █               ││                                      │
-│            █         █  █  █   █ █   █               ││  Goal     1h 5m of 2h 0m             │
-│            █████ █████     █████ █████               ││  ██████████████░░░░░░░░░░░░░         │
-│                                                      ││                                      │
-│  ████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   ││                                      │
-╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────╯
-╭ All tasks · 4 left ──────────────────────────────────╮╭ Today · 3 left · 0 of 3 done ────────╮
-│▾ Logical Programming                                 ││[ ] Call bank  due 10.12 09:15 · Life │
-│  ▾ Prolog  2                                         ││[ ] Read chapter 4  · Prolog          │
-│    [ ] Prolog exercise 3  due 15.12 15:00            ││[ ] Gym  · Life                       │
-│    [ ] Read chapter 4  • today                       ││                                      │
-│▾ Life  2                                             ││                                      │
-│  [ ] Call bank  due 10.12 09:15                      ││                                      │
-│  [ ] Gym  • today                                    ││                                      │
-╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────╯
+╭ Today · 2 left · 0 of 2 done ───────────────╮╭ Pomodoro · 25×4 ──────────────────────────────────────────╮
+│[ ] Ex 3  due 15.12  · School / … / Exercises ││                  FOCUS  ·  round 1 of 4                   │
+│[ ] Read chapter 4  · School                  ││                                                           │
+╰──────────────────────────────────────────────╯│  ██████████  ██████████          ██████████  ██████████   │
+╭ All tasks · 2 left ──────────────────────────╮│          ██  ██                  ██      ██  ██      ██   │
+│▾ School  1                                   ││          ██  ██            ██    ██      ██  ██      ██   │
+│  ▾ Logic Programming                         ││  ██████████  ██████████          ██      ██  ██      ██   │
+│    ▾ Prolog                                  ││  ██                  ██    ██    ██      ██  ██      ██   │
+│      ▾ Exercises  1                          ││  ██                  ██          ██      ██  ██      ██   │
+│        [ ] Ex 3  due 15.12  • today          ││  ██████████  ██████████          ██████████  ██████████   │
+│  [ ] Read chapter 4  • today                 │╰───────────────────────────────────────────────────────────╯
+│                                              │╭ Focus · phone + laptop ───────────────────────────────────╮
+│                                              ││  Today    1h 5m      Week 6h 20m      Streak 3 days        │
+╰──────────────────────────────────────────────╯╰───────────────────────────────────────────────────────────╯
 ```
+
+Today sits above the folder tree on the left, with each task's folder path (deep paths are shortened to
+`first / … / last`). The Pomodoro with a big clock and the focus stats are on the right.
 
 ## Install
 

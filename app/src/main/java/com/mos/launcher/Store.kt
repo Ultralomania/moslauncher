@@ -664,8 +664,18 @@ object Tasks {
     }
 
     /** Every unfinished task with the name of the folder it sits in. */
-    fun pending(nodes: List<TaskNode>, parent: String = ""): List<Pair<String, TaskNode>> =
-        nodes.flatMap { if (it.folder) pending(it.kids, it.name) else if (!it.done) listOf(parent to it) else emptyList() }
+    fun pending(nodes: List<TaskNode>, path: List<String> = emptyList()): List<Pair<String, TaskNode>> =
+        nodes.flatMap { if (it.folder) pending(it.kids, path + it.name) else if (!it.done) listOf(shortPath(path) to it) else emptyList() }
+
+    /**
+     * The folders a task sits in, as "School / Logic / Prolog". Deep or long paths keep the first
+     * folder and the task's own folder: "School / … / Prolog".
+     */
+    fun shortPath(path: List<String>, max: Int = 38): String {
+        val full = path.joinToString(" / ")
+        if (path.size <= 2 || (path.size == 3 && full.length <= max)) return full
+        return "${path.first()} / … / ${path.last()}"
+    }
 
     private fun today() = LocalDate.now().toEpochDay()
 
@@ -681,11 +691,11 @@ object Tasks {
      * Ones finished today go last.
      */
     fun todayList(today: Long = today()): List<Pair<String, TaskNode>> {
-        fun walk(nodes: List<TaskNode>, parent: String): List<Pair<String, TaskNode>> = nodes.flatMap {
-            if (it.folder) walk(it.kids, it.name)
-            else if (isPlanned(it, today) && (!it.done || it.doneDay == today)) listOf(parent to it) else emptyList()
+        fun walk(nodes: List<TaskNode>, path: List<String>): List<Pair<String, TaskNode>> = nodes.flatMap {
+            if (it.folder) walk(it.kids, path + it.name)
+            else if (isPlanned(it, today) && (!it.done || it.doneDay == today)) listOf(shortPath(path) to it) else emptyList()
         }
-        return walk(Store.tasks, "").sortedWith(compareBy({ it.second.done }, { it.second.due ?: Long.MAX_VALUE }, { it.second.dueMin ?: Int.MAX_VALUE }))
+        return walk(Store.tasks, emptyList()).sortedWith(compareBy({ it.second.done }, { it.second.due ?: Long.MAX_VALUE }, { it.second.dueMin ?: Int.MAX_VALUE }))
     }
 
     fun toggleDone(id: Long) = Store.putTasks(map(Store.tasks, id) {

@@ -176,16 +176,20 @@ private fun MediaTile(modifier: Modifier) {
     LaunchedEffect(np?.playing) { while (np?.playing == true) { delay(500); tick++ } }
     if (tick < 0) return // reads tick, so this tile redraws on each one
     val allowed = com.mos.launcher.Media.allowed(ctx)
+    // Nothing playing: the whole tile opens Spotify (or asks for notification access first).
+    val emptyTap: (() -> Unit)? = when {
+        !allowed -> { { Sys.openSettings(ctx, android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) } }
+        np == null -> { { ctx.packageManager.getLaunchIntentForPackage("com.spotify.music")?.let { ctx.startActivity(it) } } }
+        else -> null
+    }
     Column(
-        modifier.surface().padding(14.dp),
+        modifier.surface().clip(Shape).press(emptyTap).padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         if (!allowed || np == null) {
             Lbl("Media")
             Column(
-                Modifier.fillMaxWidth().press({
-                    if (!allowed) Sys.openSettings(ctx, android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                }),
+                Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (allowed) Empty()

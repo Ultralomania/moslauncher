@@ -134,17 +134,22 @@ object Sys {
     }
 
     /** The app most recently brought to the front, from UsageStats (needs usage access). */
-    fun foregroundPkg(ctx: Context): String? {
+    /**
+     * The last app resumed between [from] and [to] (ignoring the block screen), and the time of the
+     * newest event read; null when usage access isn't allowed.
+     */
+    fun foregroundEvents(ctx: Context, from: Long, to: Long): Pair<String?, Long>? {
         val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return null
-        val now = System.currentTimeMillis()
-        val events = runCatching { usm.queryEvents(now - 60_000, now) }.getOrNull() ?: return null
+        val events = runCatching { usm.queryEvents(from, to) }.getOrNull() ?: return null
         val e = UsageEvents.Event()
         var last: String? = null
+        var newest = from
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType == 1 /* ACTIVITY_RESUMED / MOVE_TO_FOREGROUND */) last = e.packageName
+            newest = maxOf(newest, e.timeStamp)
+            if (e.eventType == 1 && e.className?.endsWith("BlockActivity") != true) last = e.packageName
         }
-        return last
+        return last to newest
     }
 
     fun buzz(ctx: Context) {
