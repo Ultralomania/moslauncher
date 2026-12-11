@@ -680,8 +680,7 @@ object Tasks {
      * today's timed ones in time order (12:00 above 20:00), then today's without a time, then the rest.
      * Ones finished today go last.
      */
-    fun todayList(): List<Pair<String, TaskNode>> {
-        val today = today()
+    fun todayList(today: Long = today()): List<Pair<String, TaskNode>> {
         fun walk(nodes: List<TaskNode>, parent: String): List<Pair<String, TaskNode>> = nodes.flatMap {
             if (it.folder) walk(it.kids, it.name)
             else if (isPlanned(it, today) && (!it.done || it.doneDay == today)) listOf(parent to it) else emptyList()

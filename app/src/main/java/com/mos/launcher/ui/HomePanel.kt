@@ -89,7 +89,7 @@ fun HomePanel(ui: Ui, goFocus: () -> Unit) {
         // Today's tasks, picked from the backlog in Focus. Tap to check one off.
         val syncScope = rememberCoroutineScope()
         // Long-press Today to sync tasks with the laptop (once Settings › Sync is set up).
-        TodayTile(goFocus, onSync = if (Store.syncRepo.isNotBlank() && Store.syncToken.isNotBlank()) {
+        TodayTile(t.toLocalDate().toEpochDay(), goFocus, onSync = if (Store.syncRepo.isNotBlank() && Store.syncToken.isNotBlank()) {
             { ui.say("Syncing…", 20_000); ui.sync(syncScope) }
         } else null, syncing = ui.syncing)
 
@@ -300,9 +300,10 @@ fun dueLabel(due: Long, today: Long): String {
 }
 
 @Composable
-private fun TodayTile(goFocus: () -> Unit, onSync: (() -> Unit)?, syncing: Boolean) {
-    val list = Tasks.todayList()
-    val today = LocalDate.now().toEpochDay()
+private fun TodayTile(today: Long, goFocus: () -> Unit, onSync: (() -> Unit)?, syncing: Boolean) {
+    // [today] comes from the launcher's clock, so the list redraws when the date changes:
+    // tasks finished yesterday drop off at midnight, even if Home stays open.
+    val list = Tasks.todayList(today)
     val left = list.count { !it.second.done }
     Tile(Modifier.fillMaxWidth(), onClick = goFocus, onLong = onSync, arrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
